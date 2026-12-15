@@ -60,17 +60,38 @@ assert.deepEqual(right, [5, 3, 4]);
 const sc = runJxa(scrollScript({ x: 1, y: 1 }, 'up', 3)).calls.filter((c) => c[0] === 'CGEventSetIntegerValueField').map((c) => [c[2], c[3]]);
 assert.deepEqual(sc, [[11, 3], [12, 0]]);
 
-// App under the point, else frontmost
-const front = { frontmostApplication: { isNil: () => false, localizedName: { js: 'Finder' } } };
+// App under the point (skipping our own window, pid 7), else nothing; with no point, the frontmost app unless it is us.
+const run = (wins: any[], frontPid: number, p?: { x: number; y: number }) => {
+  const apps: Record<number, any> = {
+    7: { name: 'Clickwhisper', bundle: 'app.clickwhisper.desktop' }, 11: { name: 'Notes', bundle: 'com.apple.Notes' },
+    12: { name: 'Calculator', bundle: 'com.apple.calculator' }, 13: { name: 'Finder', bundle: 'com.apple.finder' },
+  };
+  const ns = (pid: number) => ({ isNil: () => false, localizedName: apps[pid].name, bundleIdentifier: apps[pid].bundle, processIdentifier: pid });
+  const env = {
+    NSWorkspace: { sharedWorkspace: { frontmostApplication: ns(frontPid) } },
+    NSRunningApplication: { runningApplicationWithProcessIdentifier: (pid: number) => ns(pid) },
+    CGWindowListCopyWindowInfo: () => wins,
+  };
+  return JSON.parse(runJxa(appScript(p, 7), env).value);
+};
+const box = (pid: number, name: string, X: number, Y: number, W: number, H: number, layer: any = 0) =>
+  ({ kCGWindowOwnerPID: pid, kCGWindowOwnerName: name, kCGWindowLayer: layer, kCGWindowAlpha: 1, kCGWindowBounds: { X, Y, Width: W, Height: H } });
 const wins = [
-  { kCGWindowOwnerName: 'Window Server', kCGWindowLayer: 25, kCGWindowAlpha: 1, kCGWindowBounds: { X: 0, Y: 0, Width: 2000, Height: 30 } },
-  { kCGWindowOwnerName: 'Dock', kCGWindowLayer: '20', kCGWindowAlpha: 1, kCGWindowBounds: { X: 0, Y: 0, Width: 2000, Height: 2000 } },
-  { kCGWindowOwnerName: 'Notes', kCGWindowLayer: 0, kCGWindowAlpha: 1, kCGWindowBounds: { X: 100, Y: 100, Width: 500, Height: 400 } },
+  box(0, 'Window Server', 0, 0, 2000, 30, 25),
+  box(99, 'Dock', 0, 0, 2000, 2000, '20'),
+  box(7, 'Clickwhisper', 300, 300, 800, 600),   // our window on top, over part of the calculator
+  box(12, 'Calculator', 50, 500, 300, 400),
+  box(11, 'Notes', 100, 100, 150, 150),
 ];
-const ws = { NSWorkspace: { sharedWorkspace: front }, CGWindowListCopyWindowInfo: () => wins };
-assert.equal(runJxa(appScript({ x: 200, y: 200 }), ws).value, 'Notes');
-assert.equal(runJxa(appScript({ x: 10, y: 10 }), ws).value, 'Finder');
-assert.equal(runJxa(appScript({ x: 900, y: 900 }), ws).value, 'Finder');
-assert.equal(runJxa(appScript(), ws).value, 'Finder');
+assert.equal(run(wins, 7, { x: 120, y: 120 }).app.name, 'Notes');
+let r = run(wins, 7, { x: 320, y: 700 });                       // under our window: the calculator, and we are on top
+assert.deepEqual([r.app.name, r.app.bundle, r.overSelf, r.front], ['Calculator', 'com.apple.calculator', true, null]);
+r = run(wins, 12, { x: 60, y: 600 });
+assert.deepEqual([r.app.pid, r.overSelf, r.front.name], [12, false, 'Calculator']);
+r = run(wins, 7, { x: 900, y: 800 });                           // only our window there
+assert.deepEqual([r.app, r.overSelf], [null, true]);
+assert.equal(run(wins, 13, { x: 1900, y: 1900 }).app, null);     // empty desktop
+assert.equal(run(wins, 13).app.name, 'Finder');
+assert.equal(run(wins, 7).app, null);                            // no point and we are in front: nothing
 
 console.log('mac-lib: all checks passed');

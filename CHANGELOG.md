@@ -3,6 +3,12 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.4.5
+
+- Use the Mac: the app is brought to the front before each click, scroll, typing or key, so clicks no longer land on Clickwhisper's own window and the first click is not lost.
+- Clickwhisper's own window is never treated as the app to use; typing and keys go to the app used last, never into Clickwhisper's message box.
+- The model is told to prefer the keyboard when an app takes it (e.g. type "10+332=" in Calculator).
+
 ## [Unreleased]
 
 ### Added

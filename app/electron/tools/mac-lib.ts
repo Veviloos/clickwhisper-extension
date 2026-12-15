@@ -106,19 +106,32 @@ export function toPoints(x: number, y: number, shot: { w: number; h: number; sca
 /* JXA scripts for osascript -l JavaScript. Every value goes in as a JSON literal, so text cannot become code. */
 const lit = (v: string | number | boolean | null) => JSON.stringify(v);
 
-/** The app that owns the topmost window at a point (screen points), else the frontmost app. */
-export function appScript(p?: { x: number; y: number }): string {
+export type AppInfo = { name: string; bundle: string; pid: number };
+/** What appScript reports: the app to act on (`app`, null if none), the frontmost app, and whether our own window is on top at the point. */
+export type Target = { app: AppInfo | null; front: AppInfo | null; overSelf: boolean };
+
+/**
+ * The app whose window is topmost at a point (screen points), skipping Clickwhisper's own windows (pid `self`);
+ * with no point, the frontmost app unless it is Clickwhisper. Returns JSON (Target).
+ */
+export function appScript(p: { x: number; y: number } | undefined, self: number): string {
   return `ObjC.import('AppKit'); ObjC.import('CoreGraphics');
-const X = ${lit(p?.x ?? null)}, Y = ${lit(p?.y ?? null)};
-let name = '';
-if (X !== null) try {
-  const ws = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0))) || [];
-  // Only normal app windows (layer 0): the Dock and the menu bar lie over the whole screen on higher layers.
-  const w = ws.find((w) => { const b = w.kCGWindowBounds; return b && Number(w.kCGWindowLayer) === 0 && Number(w.kCGWindowAlpha) > 0 && X >= b.X && X < b.X + b.Width && Y >= b.Y && Y < b.Y + b.Height; });
-  name = w && w.kCGWindowOwnerName !== 'Window Server' ? String(w.kCGWindowOwnerName || '') : '';
-} catch (e) {}
-if (!name) { const a = $.NSWorkspace.sharedWorkspace.frontmostApplication; name = a.isNil() ? '' : a.localizedName.js; }
-name`;
+const X = ${lit(p?.x ?? null)}, Y = ${lit(p?.y ?? null)}, SELF = ${lit(self)};
+const info = (a) => (!a || a.isNil()) ? null : { name: String(ObjC.unwrap(a.localizedName) || ''), bundle: String(ObjC.unwrap(a.bundleIdentifier) || ''), pid: Number(a.processIdentifier) };
+const f = info($.NSWorkspace.sharedWorkspace.frontmostApplication);
+const front = f && f.pid !== SELF ? f : null;
+let app = null, overSelf = false;
+if (X !== null) {
+  try {
+    const ws = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0))) || [];
+    // Only normal app windows (layer 0): the Dock and the menu bar lie over the whole screen on higher layers.
+    const hits = ws.filter((w) => { const b = w.kCGWindowBounds; return b && Number(w.kCGWindowLayer) === 0 && Number(w.kCGWindowAlpha) > 0 && X >= b.X && X < b.X + b.Width && Y >= b.Y && Y < b.Y + b.Height; });
+    overSelf = hits.length > 0 && Number(hits[0].kCGWindowOwnerPID) === SELF;
+    const w = hits.find((w) => Number(w.kCGWindowOwnerPID) !== SELF && w.kCGWindowOwnerName !== 'Window Server');
+    if (w) app = info($.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(w.kCGWindowOwnerPID))) || { name: String(w.kCGWindowOwnerName || ''), bundle: '', pid: Number(w.kCGWindowOwnerPID) };
+  } catch (e) {}
+} else app = front;
+JSON.stringify({ app, front, overSelf })`;
 }
 
 export const listAppsScript = `ObjC.import('AppKit');

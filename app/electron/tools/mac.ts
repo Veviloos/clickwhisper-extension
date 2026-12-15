@@ -9,7 +9,7 @@ import { store } from './setup';
 import { fail, ok, type Ctx, type Label, type ToolDef, type ToolResult } from './types';
 import {
   MAX_W, appScript, clickScript, describe, keyScript, listAppsScript, parseArgs, parseSize,
-  requestScreenScript, scrollScript, toPoints, typeScript,
+  requestScreenScript, scrollScript, toPoints, typeScript, type AppInfo, type Target,
 } from './mac-lib';
 
 const execP = promisify(execFile);
@@ -20,6 +20,21 @@ const jxa = (src: string, ctx: Ctx) => exec('/usr/bin/osascript', ['-l', 'JavaSc
 /* Per chat, in memory: what the person allowed "for this chat", and the latest screenshot's size and scale. */
 const allowed = new Map<string, Set<string>>();
 const shots = new Map<string, { w: number; h: number; scale: number }>();
+/* Per chat: the app the last action went to, so typing and keys go there and not into Clickwhisper's own message box. */
+const lastApp = new Map<string, AppInfo>();
+
+const target = async (ctx: Ctx, p?: { x: number; y: number }): Promise<Target> => JSON.parse(await jxa(appScript(p, process.pid), ctx));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Brings the app forward before acting, like the Claude app does: its windows then lie over Clickwhisper's,
+ * and its first click is not spent on making it active (that is how digits went missing in Calculator).
+ */
+async function bringForward(app: AppInfo, front: AppInfo | null, ctx: Ctx) {
+  if (front?.pid === app.pid || !app.bundle) return;
+  await exec('/usr/bin/open', ['-b', app.bundle], ctx);
+  await sleep(300);
+}
 
 async function allow(ctx: Ctx, key: string, title: Label, text: string): Promise<boolean> {
   const set = allowed.get(ctx.chatId);
@@ -96,29 +111,49 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
     if (!p) return fail(`x and y must be inside the latest screenshot (${shot.w}x${shot.h} pixels).`);
     point = p;
   }
-  // Clicks and scrolls go to the app under the pointer; typing and keys to the frontmost app.
-  const app = act.action === 'open_app' ? act.name : (await jxa(appScript(point), ctx)) || 'an unknown app';
-  const desc = describe(act, app);
-  if (!await allow(ctx, `app:${app}`, { t: 'Allow Clickwhisper to use {name}?', name: app }, desc)) {
-    return fail(`The person did not allow using ${app}. Do not try again unless they ask.`);
+  // Clicks and scrolls go to the app under the pointer (never our own window); typing and keys to the app used last.
+  let app: AppInfo | null = null, front: AppInfo | null = null;
+  if (act.action !== 'open_app') {
+    const t = await target(ctx, point);
+    front = t.front;
+    app = point ? t.app : lastApp.get(ctx.chatId) ?? t.app;
+    if (!app) {
+      return fail(point && t.overSelf
+        ? 'That point is on Clickwhisper\'s own window and no other app is under it. Open or click the app you want first.'
+        : point ? 'No app window at that point.' : 'No app to type into yet: open the app (open_app) or click in it first, so the keys do not go into Clickwhisper.');
+    }
+  }
+  const name = act.action === 'open_app' ? act.name : app!.name;
+  const desc = describe(act, name);
+  if (!await allow(ctx, `app:${name}`, { t: 'Allow Clickwhisper to use {name}?', name }, desc)) {
+    return fail(`The person did not allow using ${name}. Do not try again unless they ask.`);
   }
   if (act.action !== 'open_app') {
     const no = await missing('input', ctx);
     if (no) return fail(no);
   }
   ctx.step(desc);
-  if (act.action === 'open_app') await exec('/usr/bin/open', ['-a', act.name], ctx);
-  else if (act.action === 'click') await jxa(clickScript(point!, act.button), ctx);
-  else if (act.action === 'scroll') await jxa(scrollScript(point!, act.direction, act.amount), ctx);
-  else if (act.action === 'type') await jxa(typeScript(act.text), ctx);
-  else await jxa(keyScript(act.code, act.flags), ctx);
+  if (act.action === 'open_app') {
+    await exec('/usr/bin/open', ['-a', act.name], ctx);
+    await sleep(500);
+    const t = await target(ctx);
+    if (t.app) lastApp.set(ctx.chatId, t.app);
+  } else {
+    await bringForward(app!, front, ctx);
+    lastApp.set(ctx.chatId, app!);
+    if (act.action === 'click') await jxa(clickScript(point!, act.button), ctx);
+    else if (act.action === 'scroll') await jxa(scrollScript(point!, act.direction, act.amount), ctx);
+    else if (act.action === 'type') await jxa(typeScript(act.text), ctx);
+    else await jxa(keyScript(act.code, act.flags), ctx);
+  }
   return ok(`Done: ${desc}. Take a screenshot to see the result.`);
 }
 
 export const macTools: ToolDef[] = [{
   name: 'computer',
   description: 'See and control the person\'s Mac (main display): take a screenshot, click, type, press keys, scroll, open an app or list the open apps. '
-    + 'x and y are pixels in the latest screenshot. Clicks and scrolls go to the app under the pointer; typing and keys go to the frontmost app.',
+    + 'x and y are pixels in the latest screenshot. The app is brought to the front before each action. Clicks and scrolls go to the app under the pointer '
+    + '(never Clickwhisper itself); typing and keys go to the app used last.',
   schema: {
     type: 'object',
     properties: {
@@ -138,6 +173,7 @@ export const macTools: ToolDef[] = [{
   detail: (a) => { const act = parseArgs(a); return typeof act === 'string' ? String(a?.action ?? '') : describe(act); },
   note: 'You can see and control the person\'s Mac with the computer tool. Take a screenshot first, then act one small step at a time '
     + '(click, type, key, scroll, open_app) and take a new screenshot to check each result. The person approves each app before you use it. '
+    + 'Prefer the keyboard when the app takes it: e.g. in Calculator type "10+332=" in one step instead of clicking each button. '
     + 'Never type passwords, make payments or change security or privacy settings: leave those to the person and tell them what to do.',
   available: () => process.platform === 'darwin' && !store.shot,
   run,
