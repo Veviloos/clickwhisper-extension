@@ -103,7 +103,7 @@ describe('native channel', () => {
   });
 
   it("closes the previous task's tabs when the next task starts", async () => {
-    const { listenForBridge } = await import('../native-channel');
+    const { listenForBridge, TASK_NOTE } = await import('../native-channel');
     const release = vi.fn(async () => undefined);
     const manager = { external: new Map(), scope: { add: async () => undefined, release }, handle: vi.fn(async () => undefined) };
     store['ba.lastTask'] = { conversationId: 'conv-0', tabId: 5 };
@@ -112,6 +112,11 @@ describe('native channel', () => {
     await vi.waitFor(() => expect(sent.find(m => m.type === 'started' && m.id === 'a')).toBeTruthy());
     expect(release).toHaveBeenCalledWith('conv-0', true);
     expect(removed).toEqual([5]);
+    // The agent gets the task with the note on where downloads go.
+    const send = (manager.handle.mock.calls as unknown as Array<[unknown, { type: string; text?: string }]>).find(
+      ([, c]) => c.type === 'send',
+    );
+    expect(send?.[1].text).toBe(`one\n\n${TASK_NOTE}`);
     // This task is the one the next task closes.
     expect(store['ba.lastTask']).toEqual({ conversationId: 'conv-1', tabId: 7 });
   });

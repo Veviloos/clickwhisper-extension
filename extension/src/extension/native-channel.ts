@@ -230,7 +230,7 @@ async function startTask(manager: RunManager, m: Record<string, unknown>): Promi
       type: 'send',
       tabId: task.tabId,
       conversationId: conversation.id,
-      text,
+      text: `${text}\n\n${TASK_NOTE}`,
       attachments: [],
       context: [],
       mode: 'ask',
@@ -438,6 +438,15 @@ async function sendScreenshot(task: Task): Promise<void> {
  * cancelled. The agent's own saves asked already (the save-file card). Each finished, allowed download is reported by
  * name only; the bridge finds it in its downloads folder.
  */
+/**
+ * Added to every task from Telegram. The agent cannot see where a download ends up; the bridge tells the owner, so the
+ * agent's answer only needs to say where the file goes, in the owner's language.
+ */
+export const TASK_NOTE =
+  '(From Telegram. If you download a file, Chrome saves it in the folder Downloads/clickwhisper and the owner is told ' +
+  'when it is there. Do not say you cannot confirm the download. End your answer with one short sentence that the file ' +
+  'is saved in Downloads/clickwhisper. Keep the answer short.)';
+
 /** Where a task's files go, inside Chrome's own Downloads folder: the bridge reads them only there. */
 const TASK_FOLDER = 'clickwhisper';
 
