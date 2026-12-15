@@ -422,7 +422,7 @@ function MoreSheet({ m, onClose, onDevices }: { m: MobileModel; onClose(): void;
         <>
           <div className="m-group">
             <button className="m-srow" onClick={() => setModes(true)}><span className="m-sicon"><Icon d={I.shield} size={22} /></span><span className="m-row-main"><b>{t('Permission')}</b><small>{modeName}</small></span><Icon d={I.right} size={18} /></button>
-            <button className="m-srow" onClick={onDevices}><span className="m-sicon"><Icon d={I.laptop} size={22} /></span><span className="m-row-main"><b>{t('Devices')}</b><small>{[t('This phone'), ...m.sync.devices.filter((d) => d.id !== m.sync.me).map((d) => d.name)].join(' · ')}</small></span><Icon d={I.right} size={18} /></button>
+            <button className="m-srow" onClick={onDevices}><span className="m-sicon"><Icon d={I.laptop} size={22} /></span><span className="m-row-main"><b>{t('Devices')}</b><small>{[t('This phone'), ...m.sync.devices.filter((d) => d.id !== m.sync.me && m.sync.ok && online(d)).map((d) => d.name)].join(' · ')}</small></span><Icon d={I.right} size={18} /></button>
           </div>
           <div className="m-group">
             <div className="m-srow"><span className="m-sicon"><Icon d={I.research} size={22} /></span><span className="m-row-main"><b>{t('Research')}</b>{!m.picker.value.startsWith('anthropic:') && <small>{t('Needs a Claude model')}</small>}</span>
@@ -437,19 +437,16 @@ function MoreSheet({ m, onClose, onDevices }: { m: MobileModel; onClose(): void;
   );
 }
 
-/** Like the Claude app's "Devices": each device with a green dot while it is open and syncing, then "Manage devices". */
+/** Like the Claude app's "Devices": only the devices connected now (open and syncing), then this one. */
 export function DeviceRows({ sync }: { sync: MobileModel['sync'] }) {
-  const others = sync.devices.filter((d) => d.id !== sync.me).sort((a, b) => b.seen - a.seen);
+  const others = sync.devices.filter((d) => d.id !== sync.me && sync.ok && online(d)).sort((a, b) => b.seen - a.seen);
   const status = (ok: boolean, text: string) => <small className="m-status"><span className={'m-dot' + (ok ? ' on' : '')} />{text}</small>;
   return (
     <>
-      {others.map((d) => {
-        const live = online(d) && sync.ok;
-        return (
-          <div key={d.id} className="m-srow"><span className="m-sicon"><Icon d={d.platform === 'mac' ? I.laptop : I.chats} size={22} /></span>
-            <span className="m-row-main"><b>{d.name}</b>{status(live, live ? t('Connected · synced') : t('Last seen {name}', { name: ago(d.seen) }))}</span></div>
-        );
-      })}
+      {others.map((d) => (
+        <div key={d.id} className="m-srow"><span className="m-sicon"><Icon d={d.platform === 'mac' ? I.laptop : I.chats} size={22} /></span>
+          <span className="m-row-main"><b>{d.name}</b>{status(true, t('Connected · synced'))}</span></div>
+      ))}
       <div className="m-srow"><span className="m-sicon"><Icon d={window.api.platform === 'mac' ? I.laptop : I.chats} size={22} /></span>
         <span className="m-row-main"><b>{t(window.api.platform === 'mac' ? 'This Mac' : 'This phone')}</b>{status(sync.ok, sync.ok ? t('Synced') : t(sync.error ?? 'Not syncing right now'))}</span></div>
     </>
