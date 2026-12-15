@@ -63,8 +63,9 @@ assert.deepEqual(sc, [[11, 3], [12, 0]]);
 // App under the point, else frontmost
 const front = { frontmostApplication: { isNil: () => false, localizedName: { js: 'Finder' } } };
 const wins = [
-  { kCGWindowOwnerName: 'Window Server', kCGWindowAlpha: 1, kCGWindowBounds: { X: 0, Y: 0, Width: 2000, Height: 30 } },
-  { kCGWindowOwnerName: 'Notes', kCGWindowAlpha: 1, kCGWindowBounds: { X: 100, Y: 100, Width: 500, Height: 400 } },
+  { kCGWindowOwnerName: 'Window Server', kCGWindowLayer: 25, kCGWindowAlpha: 1, kCGWindowBounds: { X: 0, Y: 0, Width: 2000, Height: 30 } },
+  { kCGWindowOwnerName: 'Dock', kCGWindowLayer: '20', kCGWindowAlpha: 1, kCGWindowBounds: { X: 0, Y: 0, Width: 2000, Height: 2000 } },
+  { kCGWindowOwnerName: 'Notes', kCGWindowLayer: 0, kCGWindowAlpha: 1, kCGWindowBounds: { X: 100, Y: 100, Width: 500, Height: 400 } },
 ];
 const ws = { NSWorkspace: { sharedWorkspace: front }, CGWindowListCopyWindowInfo: () => wins };
 assert.equal(runJxa(appScript({ x: 200, y: 200 }), ws).value, 'Notes');

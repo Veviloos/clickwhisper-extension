@@ -113,7 +113,8 @@ const X = ${lit(p?.x ?? null)}, Y = ${lit(p?.y ?? null)};
 let name = '';
 if (X !== null) try {
   const ws = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0))) || [];
-  const w = ws.find((w) => { const b = w.kCGWindowBounds; return b && w.kCGWindowAlpha > 0 && X >= b.X && X < b.X + b.Width && Y >= b.Y && Y < b.Y + b.Height; });
+  // Only normal app windows (layer 0): the Dock and the menu bar lie over the whole screen on higher layers.
+  const w = ws.find((w) => { const b = w.kCGWindowBounds; return b && Number(w.kCGWindowLayer) === 0 && Number(w.kCGWindowAlpha) > 0 && X >= b.X && X < b.X + b.Width && Y >= b.Y && Y < b.Y + b.Height; });
   name = w && w.kCGWindowOwnerName !== 'Window Server' ? String(w.kCGWindowOwnerName || '') : '';
 } catch (e) {}
 if (!name) { const a = $.NSWorkspace.sharedWorkspace.frontmostApplication; name = a.isNil() ? '' : a.localizedName.js; }

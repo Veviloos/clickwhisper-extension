@@ -24,9 +24,11 @@ const shots = new Map<string, { w: number; h: number; scale: number }>();
 async function allow(ctx: Ctx, key: string, title: Label, text: string): Promise<boolean> {
   const set = allowed.get(ctx.chatId);
   if (set?.has(key)) return true;
-  const a = await ctx.ask({ title, text, always: { t: 'Allow for this chat' } });
-  if (a === 'always') allowed.set(ctx.chatId, (set ?? new Set()).add(key));
-  return a !== 'deny';
+  // Like the Claude app: one answer per app for the whole chat, not one per click.
+  const a = await ctx.ask({ title, text });
+  if (a === 'deny') return false;
+  allowed.set(ctx.chatId, (set ?? new Set()).add(key));
+  return true;
 }
 
 // Electron checks the app itself, which is what macOS lists in Settings (osascript runs on its behalf).
