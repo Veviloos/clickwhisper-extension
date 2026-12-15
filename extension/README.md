@@ -28,7 +28,7 @@ and takes tasks from the bridge (`../bridge`), which talks to your private Teleg
   token usage with the table in `src/extension/anthropic-prices.ts`) and steps; `stop` aborts the run at once.
 - **More vocabulary for the write classifier**: Greek and German words for send, submit, save, upload, delete, pay
   and grant (`src/browser-control/core/interaction/classify.ts`).
-- **Own name, icons and links.** The UI says Clickwhisper, the icons and logo are ours, links point to this repository,
+- **Own name, colours, icons and links.** The UI says Clickwhisper in the logo's colours, the icons and logo are ours, links point to this repository,
   and the card that asked for a Chrome Web Store rating is gone (this fork is not in any store).
 - **Fixed extension ID**: the manifest gets a `key` when `CLICKWHISPER_EXTENSION_KEY` is set at build time
   (see `README_INSTALL.md`).

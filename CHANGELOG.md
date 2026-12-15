@@ -7,6 +7,9 @@ All notable changes to this project are written down here. The format follows
 
 ### Changed
 
+- New look in the logo's colours: orange, near-black and warm white replace Nanobrowser's blue in the side panel,
+  settings, welcome and permission pages, in light and dark. Buttons are orange with near-black text, the page border
+  glows orange, and the toolbar badge is orange when the agent waits for you.
 - Telegram tasks work with every provider the extension supports, not only Anthropic. By default they use the model
   chosen in the extension's settings (`"model": "default"`); `/model` also takes `haiku`, `sonnet`, `opus` or a
   model's exact name. An unknown name is refused with the list of models that are set up. The dollar cost is shown

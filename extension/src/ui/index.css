@@ -3,39 +3,43 @@
 @tailwind utilities;
 
 /*
- * The brand (the Nanobrowser brandbook). Primary #0073DC and sky #19C2FF on a pale sky canvas in light; a deep navy
- * canvas in dark. Text colours meet WCAG AA on the canvas, the surfaces and the cards. Fonts are the system's: sans for
- * the interface, and the system's serif for answers, as in Claude in Chrome's side panel.
+ * The brand, from the Clickwhisper logo: orange #FF5A1F (pressed #E5470F), near-black #111214 and warm white #EDEAE3.
+ * Light is a warm white canvas with near-black text; dark is a near-black canvas with warm white text. Text on the
+ * orange is near-black, as in the logo, because white on it falls short of WCAG AA. Every text colour meets AA on the
+ * canvas, the surfaces and the cards. Fonts are the system's: sans for the interface, and the system's serif for
+ * answers, as in Claude in Chrome's side panel.
  */
 :root {
-  --nb-canvas: 250 251 253;
+  --nb-canvas: 247 245 240;
   --nb-bg: 255 255 255;
-  --nb-fg: 15 27 45;
-  --nb-muted: 91 107 130;
-  --nb-border: 214 227 240;
-  --nb-surface: 234 244 252;
-  --nb-accent: 0 115 220;
-  --nb-accent-strong: 0 95 184;
-  --nb-sky: 25 194 255;
-  --nb-link: 0 104 201;
-  --nb-auto: 180 83 9;
-  --nb-shadow: 30 70 150;
+  --nb-fg: 17 18 20;
+  --nb-muted: 98 92 84;
+  --nb-border: 226 220 209;
+  --nb-surface: 250 234 225;
+  --nb-accent: 255 90 31;
+  --nb-accent-strong: 229 71 15;
+  --nb-on-accent: 17 18 20;
+  --nb-sky: 240 150 110;
+  --nb-link: 184 52 6;
+  --nb-auto: 146 64 14;
+  --nb-shadow: 60 40 30;
   color-scheme: light;
 }
 
 .dark {
-  --nb-canvas: 10 18 32;
-  --nb-bg: 17 29 50;
-  --nb-fg: 238 244 255;
-  --nb-muted: 148 166 192;
-  --nb-border: 40 58 88;
-  --nb-surface: 26 42 69;
-  --nb-accent: 0 115 220;
-  --nb-accent-strong: 26 132 232;
-  --nb-sky: 25 194 255;
-  --nb-link: 92 176 255;
+  --nb-canvas: 17 18 20;
+  --nb-bg: 28 29 32;
+  --nb-fg: 237 234 227;
+  --nb-muted: 160 154 145;
+  --nb-border: 52 50 50;
+  --nb-surface: 42 34 30;
+  --nb-accent: 255 90 31;
+  --nb-accent-strong: 255 122 69;
+  --nb-on-accent: 17 18 20;
+  --nb-sky: 255 140 95;
+  --nb-link: 255 138 92;
   --nb-auto: 251 191 36;
-  --nb-shadow: 0 8 24;
+  --nb-shadow: 0 0 0;
   color-scheme: dark;
 }
 
@@ -49,7 +53,7 @@ body {
   @apply bg-nb-canvas font-sans text-sm leading-normal text-nb-fg antialiased;
 }
 
-/* Checkboxes, radios and sliders in the brand's blue. */
+/* Checkboxes, radios and sliders in the brand's orange. */
 input,
 progress {
   accent-color: rgb(var(--nb-accent));
@@ -65,33 +69,33 @@ h3 {
   @apply bg-nb-sky/30;
 }
 
-/* The brand's wave behind the welcome and microphone pages; a navy field in dark. */
+/* The brand's wave behind the welcome and microphone pages; a near-black field in dark. */
 .nb-wave {
   background:
     url('/brand/wave.jpg') center top / cover no-repeat fixed,
     rgb(var(--nb-canvas));
 }
 .dark .nb-wave {
-  background: linear-gradient(140deg, #0b1730 0%, #0c1626 40%, #0a1220 70%, #0f1c34 100%) fixed;
+  background: linear-gradient(140deg, #141517 0%, #111214 40%, #101113 70%, #1a1512 100%) fixed;
 }
 
-/* The panel's new-chat page, after Gemini in Chrome's: the brand background's strongest blue band, turned upside down
+/* The panel's new-chat page, after Gemini in Chrome's: the brand background's warmest band, turned upside down
    and shrunk to 16 by 8 pixels so it spreads into a soft field, fills the lower 65% and fades in from the middle, under
-   the quick start and the composer; a blue glow at the bottom of the navy field in dark. */
+   the quick start and the composer; an orange glow at the bottom of the near-black field in dark. */
 .nb-start {
   background:
-    linear-gradient(to bottom, #f6fcff 35%, rgb(246 252 255 / 0) 75%),
+    linear-gradient(to bottom, rgb(var(--nb-canvas)) 35%, rgb(var(--nb-canvas) / 0) 75%),
     url('/brand/panel-wave.png') center bottom / 100% 65% no-repeat,
-    #f6fcff;
+    rgb(var(--nb-canvas));
 }
 .dark .nb-start {
-  background: radial-gradient(120% 45% at 30% 100%, rgb(0 115 220 / 0.25), transparent 70%), rgb(var(--nb-canvas));
+  background: radial-gradient(120% 45% at 30% 100%, rgb(255 90 31 / 0.18), transparent 70%), rgb(var(--nb-canvas));
 }
 
 /* The settings page's field: the plain canvas in light, as under the panel's conversation, so the forms read calmly
-   and the page matches the panel; a navy gradient in dark. */
+   and the page matches the panel; a near-black gradient in dark. */
 .dark .nb-field {
-  background: linear-gradient(140deg, #0b1730 0%, #0c1626 40%, #0a1220 70%, #0f1c34 100%) fixed;
+  background: linear-gradient(140deg, #141517 0%, #111214 40%, #101113 70%, #1a1512 100%) fixed;
 }
 
 /* Thin, quiet scrollbars in the narrow panel. */

@@ -221,7 +221,7 @@ export class TabScope {
       await chrome.action.setBadgeText({ tabId, text }).catch(() => undefined);
       if (text) {
         await chrome.action
-          .setBadgeBackgroundColor({ tabId, color: text === '!' ? '#d97706' : '#2563eb' })
+          .setBadgeBackgroundColor({ tabId, color: text === '!' ? '#FF5A1F' : '#111214' })
           .catch(() => undefined);
       }
     }

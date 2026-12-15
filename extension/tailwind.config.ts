@@ -16,6 +16,7 @@ export default {
         'nb-surface': token('surface'),
         'nb-accent': token('accent'),
         'nb-accent-strong': token('accent-strong'),
+        'nb-on-accent': token('on-accent'),
         'nb-sky': token('sky'),
         'nb-link': token('link'),
         'nb-auto': token('auto'),

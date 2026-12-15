@@ -49,7 +49,7 @@ function MicPermission() {
         <button
           type="button"
           disabled={status === 'asking' || status === 'granted'}
-          className="rounded-lg bg-nb-accent px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-nb-accent-strong disabled:opacity-50"
+          className="rounded-lg bg-nb-accent px-4 py-2 text-sm font-medium text-nb-on-accent shadow-sm transition-colors hover:bg-nb-accent-strong disabled:opacity-50"
           onClick={() => void ask()}>
           {status === 'granted' ? t('mic.granted') : t('mic.allow')}
         </button>

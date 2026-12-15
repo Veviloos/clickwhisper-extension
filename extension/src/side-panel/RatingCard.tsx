@@ -72,7 +72,7 @@ export function RatingCard() {
         </button>
         <button
           type="button"
-          className="rounded-lg bg-nb-accent px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-nb-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
+          className="rounded-lg bg-nb-accent px-3 py-1.5 text-xs font-medium text-nb-on-accent shadow-sm transition-colors hover:bg-nb-accent-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nb-accent"
           onClick={rate}>
           {t('rating.rate')}
         </button>

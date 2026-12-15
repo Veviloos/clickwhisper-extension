@@ -68,7 +68,7 @@ function Buttons({ children }: { children: ReactNode }) {
 }
 
 const btn = 'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors';
-const primary = `${btn} bg-nb-accent text-white shadow-sm hover:bg-nb-accent-strong`;
+const primary = `${btn} bg-nb-accent text-nb-on-accent shadow-sm hover:bg-nb-accent-strong`;
 const secondary = `${btn} border border-nb-border bg-nb-bg hover:bg-nb-surface`;
 const link = `${btn} text-nb-link underline`;
 

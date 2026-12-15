@@ -137,9 +137,10 @@ export function setBorder(state: BorderState): Promise<void> | void {
     host.style.cssText =
       'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:block;contain:strict';
     const root = host.attachShadow({ mode: 'closed' });
-    const blue = 'rgb(0 115 220 / 0.6)';
-    const violet = 'rgb(124 92 255 / 0.6)';
-    const along = (side: string) => `linear-gradient(${side}, ${violet}, ${blue} 25%, ${blue} 75%, ${violet})`;
+    // The brand's orange along each edge, its pressed shade at the corners.
+    const orange = 'rgb(255 90 31 / 0.6)';
+    const deep = 'rgb(229 71 15 / 0.6)';
+    const along = (side: string) => `linear-gradient(${side}, ${deep}, ${orange} 25%, ${orange} 75%, ${deep})`;
     root.innerHTML = `<style>
       .glow { position: absolute; inset: 0; transition: opacity 150ms ease; }
       .pulse { position: absolute; inset: 0; animation: breathe 2s ease-in-out infinite alternate; }
