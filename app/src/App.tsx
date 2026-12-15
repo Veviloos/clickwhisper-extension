@@ -469,7 +469,8 @@ function Message({ m, onOpen }: { m: Msg; onOpen(a: Artifact): void }) {
 function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a: Artifact): void }) {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState('');
-  const running = live && !r.done;
+  // A group stays live while the reply runs, even between its tool calls.
+  const running = live && (r.group || !r.done);
   const last = r.steps[r.steps.length - 1];
   const answer = (a: 'once' | 'always' | 'deny') => { if (!r.ask) return; setSent(r.ask.tok); window.api.answer(r.ask.tok, a); };
   if (r.kind === 'artifact' && r.artifact) {
@@ -495,7 +496,8 @@ function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a
           ) : (
             <>
               <b>{label(r.title) || t('Use Chrome')}</b>
-              <span className="muted tool-sub">· {!r.title || r.title.t === 'Use Chrome' || r.group ? count(r.steps.length, '1 step', '{n} steps') : r.task}{r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
+              {/* Like the Claude app: while working, the line shows the step running now; afterwards, how many steps. */}
+              <span className="muted tool-sub">· {running && last ? last : !r.title || r.title.t === 'Use Chrome' || r.group ? count(r.steps.length, '1 step', '{n} steps') : r.task}{!running && r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
             </>
           )}
           <Icon d={I.chevron} size={14} />
@@ -511,7 +513,7 @@ function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a
             <ol>{r.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
             {r.done && <div className="tool-result">{r.done.text}</div>}
           </div>
-        ) : running && last && r.kind !== 'search' ? <div className="tool-last">{last}</div> : null}
+        ) : null}
       </div>
       {live && r.ask && (
         <div className="ask" role="group" aria-label={t('Permission')}>

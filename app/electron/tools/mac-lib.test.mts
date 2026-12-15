@@ -1,7 +1,7 @@
 // Self-check: node --no-warnings electron/tools/mac-lib.test.mts
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { appScript, findAppScript, clickScript, describe, keyScript, parseArgs, parseCombo, parseSize, scrollScript, toPoints, typeScript } from './mac-lib.ts';
+import { appScript, findAppScript, systemTypeScript, clickScript, describe, keyScript, parseArgs, parseCombo, parseSize, scrollScript, toPoints, typeScript } from './mac-lib.ts';
 
 /** Runs a JXA script in Node against a fake $ that records the CoreGraphics calls. */
 function runJxa(src: string, extra: Record<string, unknown> = {}) {
@@ -103,5 +103,14 @@ const fs = (path: any) => ({
 assert.deepEqual(JSON.parse(runJxa(findAppScript('Calculator'), fs({ isNil: () => false })).value), { name: 'Αριθμομηχανή', bundle: 'com.apple.calculator' });
 assert.equal(JSON.parse(runJxa(findAppScript('Nope'), fs({ isNil: () => true })).value), null);
 assert.equal(runJxa(findAppScript('x"); $.Evil(); ("'), fs({ isNil: () => true })).calls.filter((c) => c[0] === 'Evil').length, 0);
+
+// System Events typing: text stays a literal, newlines and tabs become Return and Tab.
+{
+  const log: any[] = [];
+  const se = { keystroke: (t: string) => log.push(['k', t]), keyCode: (c: number) => log.push(['c', c]) };
+  const v = vm.runInNewContext(systemTypeScript('10+392=\nx"); $.Evil(); ("\tz'), { Application: () => se, delay() {}, $: {} });
+  assert.equal(v, 'ok');
+  assert.deepEqual(log, [['k', '10+392='], ['c', 36], ['k', 'x"); $.Evil(); ("'], ['c', 48], ['k', 'z']]);
+}
 
 console.log('mac-lib: all checks passed');

@@ -3,6 +3,11 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.4.9
+
+- Use the Mac: typing goes through System Events, which follows the keyboard layout (on a German layout "+" and "=" sit on other keys), with raw key events as a fallback. macOS asks once to let Clickwhisper control System Events.
+- While working, the progress line shows the step running now; afterwards, how many steps.
+
 ## app 0.4.8
 
 - Like the Claude app: all the tool work of a reply is one line in the chat showing the latest step; what the model says between steps goes inside it, and a click opens the whole progress. Only the final answer stays in the chat.

@@ -166,6 +166,21 @@ for (let n = 1; n <= count; n++) { post(right ? 3 : 1, n); delay(0.05); post(rig
 'ok'`;
 }
 
+/**
+ * Types through System Events, which maps each character to the right key of the person's own layout
+ * (a German keyboard has "+" and "=" elsewhere than US; raw unicode key events were dropped or misread by Calculator).
+ * Newlines and tabs are real Return and Tab presses.
+ */
+export function systemTypeScript(text: string): string {
+  return `const se = Application('System Events');
+for (const part of ${lit(text)}.split(/(\\n|\\t)/)) {
+  if (part === '\\n') se.keyCode(36); else if (part === '\\t') se.keyCode(48); else if (part) se.keystroke(part);
+  delay(0.05);
+}
+'ok'`;
+}
+
+/** Fallback when System Events may not be used: raw unicode key events. */
 export function typeScript(text: string): string {
   return `ObjC.import('CoreGraphics');
 for (const ch of ${lit(text)}) {

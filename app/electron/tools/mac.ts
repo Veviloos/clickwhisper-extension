@@ -9,7 +9,7 @@ import { store } from './setup';
 import { fail, ok, type Ctx, type Label, type ToolDef, type ToolResult } from './types';
 import {
   MAX_W, appScript, clickScript, describe, keyScript, listAppsScript, parseArgs, parseSize,
-  requestScreenScript, scrollScript, findAppScript, toPoints, typeScript, type AppInfo, type Target,
+  requestScreenScript, scrollScript, findAppScript, systemTypeScript, toPoints, typeScript, type AppInfo, type Target,
 } from './mac-lib';
 
 const execP = promisify(execFile);
@@ -146,7 +146,10 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
     lastApp.set(ctx.chatId, app!);
     if (act.action === 'click') await jxa(clickScript(point!, act.button), ctx);
     else if (act.action === 'scroll') await jxa(scrollScript(point!, act.direction, act.amount), ctx);
-    else if (act.action === 'type') await jxa(typeScript(act.text), ctx);
+    else if (act.action === 'type') {
+      // System Events follows the keyboard layout; if macOS does not let us use it, fall back to raw key events.
+      try { await jxa(systemTypeScript(act.text), ctx); } catch { await jxa(typeScript(act.text), ctx); }
+    }
     else await jxa(keyScript(act.code, act.flags), ctx);
   }
   return ok(`Done: ${desc}. Take a screenshot to see the result.`);
