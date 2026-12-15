@@ -96,7 +96,7 @@ if [ ! -f "$BASE/config.json" ]; then
     done
     [ -n "$OWNER" ] || { echo "No user ID given, stopping. Run ./install.sh again when you have it."; exit 1; }
     [[ "$OWNER" =~ ^[0-9]+$ ]] || { echo "That ID isn't valid (digits only)."; exit 1; }
-    (umask 077; printf '{\n  "owner_id": %s,\n  "model": "sonnet",\n  "allowlist": [],\n  "limits": { "maxMinutes": 15, "maxUsd": 1, "maxSteps": 50 }\n}\n' "$OWNER" > "$BASE/config.json")
+    (umask 077; printf '{\n  "owner_id": %s,\n  "model": "sonnet",\n  "allowlist": []\n}\n' "$OWNER" > "$BASE/config.json")
   fi
 fi
 if [ ! -f "$BASE/secrets.env" ]; then

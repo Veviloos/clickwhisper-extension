@@ -19,7 +19,8 @@ const MAX_DOC = 50 * 1024 * 1024; // Bot API sendDocument limit
 const MAX_PHOTO = 10 * 1024 * 1024; // Bot API sendPhoto limit
 const MAX_LINE = 64 * 1024 * 1024; // Chrome extension->host limit
 export const MODELS = ['haiku', 'sonnet', 'opus'];
-const DEFAULT_LIMITS = { maxMinutes: 15, maxUsd: 1, maxSteps: 50 };
+// No limit unless the owner sets one in config.json: each owner decides what their agent may spend.
+const DEFAULT_LIMITS = {};
 // Sane ranges for config.json values (a bad value stops startup with a clear message).
 const LIMIT_RANGES = { maxMinutes: [1, 1440, true], maxUsd: [0.01, 100, false], maxSteps: [1, 1000, true] };
 
@@ -332,7 +333,7 @@ export class Bridge {
     const id = crypto.randomUUID();
     const { limits, model, allowlist } = this.config;
     this.task = { id, text, startedAt: Date.now(), files: [] };
-    this.task.timer = setTimeout(() => this.stopTask(`Hit the ${limits.maxMinutes}-minute limit, so I stopped it.`), limits.maxMinutes * 60_000);
+    if (limits.maxMinutes) this.task.timer = setTimeout(() => this.stopTask(`Hit the ${limits.maxMinutes}-minute limit, so I stopped it.`), limits.maxMinutes * 60_000);
     this.extSend({ type: 'task', id, text, model, limits: { ...limits }, allowlist: [...allowlist] });
     this.log('task start', id);
     return this.send('Started.');

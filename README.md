@@ -71,7 +71,8 @@ What it is built to handle:
   hidden from the model.
 - **Sites are listed.** A task may use only the sites on its allowlist (a host also covers its subdomains). The agent
   asks before it opens any other site. If you say Yes, that site is allowed for the rest of the task.
-- **Limits.** Each task has a time, cost and step limit. When it runs over, it stops.
+- **Limits, if you want them.** By default a task has no time, cost or step limit: you decide. Set them in
+  `config.json` and a task that runs over stops. An Anthropic spend limit in their Console is a good backstop.
 - **Page text is data.** Text from pages reaches the model inside marked boundaries, as in Nanobrowser. Text that
   comes back to Telegram is sent as plain text and never run as a command.
 - **No listening port.** The bridge reaches Telegram with outgoing requests only. Chrome and the bridge talk
@@ -189,16 +190,17 @@ the question whether to send a copy. Then the task's tabs close. Each button wor
 {
   "owner_id": 123456789,
   "model": "sonnet",
-  "allowlist": ["example.com"],
-  "limits": { "maxMinutes": 15, "maxUsd": 1, "maxSteps": 50 }
+  "allowlist": ["example.com"]
 }
 ```
 
 - `owner_id`: your Telegram user ID.
 - `model`: `haiku`, `sonnet` or `opus`. The extension uses the first model of that family you added in its settings.
 - `allowlist`: hosts the agent may use without asking. `/sites` changes it from Telegram.
-- `limits`: `maxMinutes` 1 to 1440, `maxUsd` 0.01 to 100, `maxSteps` 1 to 1000. The bridge refuses to start with a
-  value outside these ranges and tells you which one. Time spent waiting for your answer counts toward `maxMinutes`.
+- `limits` (optional, none by default): for example `"limits": { "maxMinutes": 15, "maxUsd": 1, "maxSteps": 50 }`.
+  Set only the ones you want. Ranges: `maxMinutes` 1 to 1440, `maxUsd` 0.01 to 100, `maxSteps` 1 to 1000; the bridge
+  refuses to start with a value outside them and tells you which one. Time spent waiting for your answer counts
+  toward `maxMinutes`.
 
 `~/clickwhisper/secrets.env` holds `TELEGRAM_BOT_TOKEN=...` and nothing else. The Anthropic key is not stored by the
 bridge; it lives in the extension's settings.
@@ -257,7 +259,8 @@ uses Anthropic's prices. The side panel, which you use in Chrome itself, also wo
 OpenRouter, Amazon Bedrock, any OpenAI-compatible server and local models (Ollama, LM Studio).
 
 **What does it cost?**
-The software is free. You pay Anthropic for the tokens. The default limit is 1 USD per task.
+The software is free. You pay Anthropic for the tokens (the tests we ran cost about 5 cents a task). There is no
+limit per task unless you set one.
 
 **Linux or Windows?**
 Not now. The extension would work; the bridge's install script and paths would need porting.

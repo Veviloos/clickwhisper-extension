@@ -65,6 +65,10 @@ describe('approval kinds', () => {
 });
 
 describe('limits', () => {
+  it('has no limit unless one is given', () => {
+    expect(limitExceeded({ elapsedMs: 10 * 3_600_000, usd: 500, steps: 10_000 }, limitsOf({}))).toBeNull();
+  });
+
   it('fills missing or invalid limits with the defaults', () => {
     expect(limitsOf(undefined)).toEqual(DEFAULT_LIMITS);
     expect(limitsOf({ maxMinutes: 5, maxUsd: -1, maxSteps: 'x' })).toEqual({ ...DEFAULT_LIMITS, maxMinutes: 5 });

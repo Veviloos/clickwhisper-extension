@@ -49,8 +49,8 @@ Plain text = new task (one at a time). `/stop`, `/status`, `/model haiku|sonnet|
   in the private chat with that user. Everything else is dropped silently and logged.
 - **Approvals.** `approval_request` becomes a Yes/No inline keyboard. Each button works once
   (random one-time token in `callback_data`). No answer in 10 minutes = No.
-- **Limits.** `maxMinutes` is enforced by the bridge itself (it sends `stop`). `maxUsd` and
-  `maxSteps` are passed to the extension, which enforces them.
+- **Limits (optional, none by default).** `maxMinutes` is enforced by the bridge itself (it sends `stop`). `maxUsd` and
+  `maxSteps` are passed to the extension, which enforces them. A limit that is not set does not apply.
   The bridge checks them at start: `maxMinutes` 1–1440 (whole minutes), `maxUsd` 0.01–100,
   `maxSteps` 1–1000 (whole steps). Anything else stops the start with a message saying which value is wrong.
 - **Files.** `file` messages carry a bare name (and the path Chrome saved it to). The bridge

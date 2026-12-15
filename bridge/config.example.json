@@ -1,6 +1,5 @@
 {
   "owner_id": 123456789,
   "model": "sonnet",
-  "allowlist": ["example.com"],
-  "limits": { "maxMinutes": 15, "maxUsd": 1, "maxSteps": 50 }
+  "allowlist": ["example.com"]
 }

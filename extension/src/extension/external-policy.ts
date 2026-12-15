@@ -15,7 +15,8 @@ export interface Limits {
 }
 
 /** Used for a limit the task leaves out or gives as something other than a positive number. */
-export const DEFAULT_LIMITS: Limits = { maxMinutes: 15, maxUsd: 0.5, maxSteps: 60 };
+// No limit unless the bridge sends one (the owner set it in config.json).
+export const DEFAULT_LIMITS: Limits = { maxMinutes: Infinity, maxUsd: Infinity, maxSteps: Infinity };
 
 export function limitsOf(given: unknown): Limits {
   const g = (given ?? {}) as Partial<Record<keyof Limits, unknown>>;

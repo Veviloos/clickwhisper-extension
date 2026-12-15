@@ -361,9 +361,19 @@ test('permissions: secrets/config 0644 refuses to start', () => {
   assert.equal(s.config.owner_id, OWNER);
 });
 
+test('without limits in config.json a task has none: no timer, nothing sent', async () => {
+  const { b, ext } = setup();
+  b.config.limits = checkLimits(undefined);
+  b.ext = ext;
+  await b.handleUpdate(msg(OWNER, 'a long job'));
+  assert.deepEqual(ext.sent[0].limits, {});
+  assert.equal(b.task.timer, undefined);
+  b.endTask();
+});
+
 test('limits in config.json: a bad value gives a clear error, a good one passes', () => {
-  assert.deepEqual(checkLimits(undefined), { maxMinutes: 15, maxUsd: 1, maxSteps: 50 });
-  assert.deepEqual(checkLimits({ maxMinutes: 30 }), { maxMinutes: 30, maxUsd: 1, maxSteps: 50 });
+  assert.deepEqual(checkLimits(undefined), {}, 'no limits unless the owner sets them');
+  assert.deepEqual(checkLimits({ maxMinutes: 30 }), { maxMinutes: 30 });
   assert.deepEqual(checkLimits({ maxMinutes: 1, maxUsd: 0.5, maxSteps: 1000 }), { maxMinutes: 1, maxUsd: 0.5, maxSteps: 1000 });
   for (const bad of [{ maxMinutes: '15' }, { maxMinutes: 0 }, { maxMinutes: -5 }, { maxMinutes: 2000 }, { maxMinutes: 1.5 },
     { maxUsd: 0 }, { maxUsd: 1000 }, { maxUsd: NaN }, { maxSteps: 2.5 }, { maxSteps: null }, { maxStep: 10 }]) {

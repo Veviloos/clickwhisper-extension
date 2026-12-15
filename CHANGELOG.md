@@ -29,6 +29,7 @@ All notable changes to this project are written down here. The format follows
 - Downloads during a bridge task wait for the owner's Yes before Chrome writes anything (no more file saved before
   the answer), and go to `~/Downloads/clickwhisper`. The bot says where the file is and asks before sending a copy to
   Telegram. Chrome's download folder no longer has to be changed.
+- No limits by default: a task has no time, cost or step limit unless the owner sets one in `config.json`.
 - Docs: README, bridge README and the Greek guide describe the download folder, the tab closing, card numbers, other
   providers in the side panel and where not to clone the repository; outdated "not run end to end" and "tiny downloads" notes removed.
 - A refused step (payment, password, security code, access grant) is said in plain words, after the step that led to it.

@@ -26,7 +26,7 @@ Bridge → extension:
 
 | Message | Notes |
 |---|---|
-| `{type:"task", id, text, model, limits:{maxMinutes, maxUsd, maxSteps}, allowlist:[hosts]}` | Start a task. One at a time. |
+| `{type:"task", id, text, model, limits:{maxMinutes?, maxUsd?, maxSteps?}, allowlist:[hosts]}` | Start a task. One at a time. A limit left out does not apply. |
 | `{type:"stop", id}` | Abort the task now. |
 | `{type:"status_request"}` | Ask for a `status`. |
 | `{type:"approval", requestId, approved:true\|false}` | The answer to an `approval_request`. No answer in 10 minutes: the bridge sends `approved:false`. |
