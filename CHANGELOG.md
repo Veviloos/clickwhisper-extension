@@ -3,6 +3,16 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The bridge now speaks English only: Telegram replies, Yes/No buttons, errors, install and uninstall messages,
+  code comments and tests. There is no language setting.
+- `install.sh` asks again (up to 3 times) when the Telegram user ID or the bot token comes back empty, for example
+  when a paste sends an empty Enter first. Spaces around a pasted value are dropped. An existing `config.json` or
+  `secrets.env` is still left alone.
+
 ## [0.1.0] - 2026-12-15
 
 The first public version.
@@ -25,4 +35,5 @@ The first public version.
 
 The extension's `manifest.json` still says version 0.3.0, the Nanobrowser version it is based on.
 
+[Unreleased]: https://github.com/Veviloos/clickwhisper/commits/main
 [0.1.0]: https://github.com/Veviloos/clickwhisper/commits/main

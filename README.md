@@ -175,8 +175,6 @@ Any plain message to the bot starts a task. One task runs at a time.
 While a task runs you get its steps (throttled, so your phone does not buzz every second), Yes/No questions, and at
 the end a screenshot, the result and the cost. Each button works once.
 
-The bot answers in Greek for now. The commands are the same in any language.
-
 ## Configuration
 
 `~/clickwhisper/config.json` (keep it `0600`):
@@ -224,12 +222,10 @@ Be aware of these:
   handles a message, that message may start a task again after the restart. Anything consequential still asks.
 - **A service worker restart stops the task.** Chrome sometimes restarts the extension's worker. The task is left
   "interrupted" and the bridge tells you the connection dropped.
-- **Bot replies are in Greek.**
 
 Planned:
 
 - Discord as a second chat app.
-- English replies in the bot, chosen in `config.json`.
 - Answering the agent's questions from the chat.
 - Keeping Telegram's update offset on disk.
 

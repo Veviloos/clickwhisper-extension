@@ -2,8 +2,8 @@
 // Copyright the project contributors. Licensed under the Apache License, Version 2.0
 // (the "License"); you may not use this file except in compliance with the License.
 // You may obtain a copy at http://www.apache.org/licenses/LICENSE-2.0
-// Γέφυρα Telegram <-> επέκταση Chrome (μέσω Unix socket + native host).
-// Καμία TCP θύρα: μόνο εξερχόμενο long polling προς api.telegram.org.
+// Telegram <-> Chrome extension bridge (through a Unix socket and the native host).
+// No TCP port: only outbound long polling to api.telegram.org.
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import net from 'node:net';
@@ -15,24 +15,24 @@ import { fileURLToPath } from 'node:url';
 export const APPROVAL_MS = 10 * 60 * 1000;
 export const STEP_THROTTLE_MS = 4000;
 const LOG_MAX = 5 * 1024 * 1024;
-const MAX_DOC = 50 * 1024 * 1024; // όριο sendDocument του Bot API
-const MAX_PHOTO = 10 * 1024 * 1024; // όριο sendPhoto του Bot API
-const MAX_LINE = 64 * 1024 * 1024; // όριο Chrome extension->host
+const MAX_DOC = 50 * 1024 * 1024; // Bot API sendDocument limit
+const MAX_PHOTO = 10 * 1024 * 1024; // Bot API sendPhoto limit
+const MAX_LINE = 64 * 1024 * 1024; // Chrome extension->host limit
 export const MODELS = ['haiku', 'sonnet', 'opus'];
 const DEFAULT_LIMITS = { maxMinutes: 15, maxUsd: 1, maxSteps: 50 };
-// Λογικά όρια για τιμές στο config.json (μια λάθος τιμή σταματά την εκκίνηση με σαφές μήνυμα).
+// Sane ranges for config.json values (a bad value stops startup with a clear message).
 const LIMIT_RANGES = { maxMinutes: [1, 1440, true], maxUsd: [0.01, 100, false], maxSteps: [1, 1000, true] };
 
 export function checkLimits(given) {
   if (given === undefined) return { ...DEFAULT_LIMITS };
-  if (!given || typeof given !== 'object' || Array.isArray(given)) throw new Error('config.json: το limits πρέπει να είναι αντικείμενο');
+  if (!given || typeof given !== 'object' || Array.isArray(given)) throw new Error('config.json: limits must be an object');
   const limits = { ...DEFAULT_LIMITS };
   for (const [key, v] of Object.entries(given)) {
     const range = LIMIT_RANGES[key];
-    if (!range) throw new Error(`config.json: άγνωστο όριο limits.${key}`);
+    if (!range) throw new Error(`config.json: unknown limit limits.${key}`);
     const [min, max, int] = range;
     if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max || (int && !Number.isInteger(v))) {
-      throw new Error(`config.json: limits.${key} = ${JSON.stringify(v)} δεν είναι έγκυρο (${int ? 'ακέραιος' : 'αριθμός'} από ${min} έως ${max})`);
+      throw new Error(`config.json: limits.${key} = ${JSON.stringify(v)} is not valid (${int ? 'an integer' : 'a number'} from ${min} to ${max})`);
     }
     limits[key] = v;
   }
@@ -53,7 +53,7 @@ export function getPaths(base = process.env.CLICKWHISPER_HOME || path.join(os.ho
   };
 }
 
-// ---------- log χωρίς μυστικά ----------
+// ---------- log without secrets ----------
 export function redact(s, secrets = []) {
   let out = String(s);
   for (const x of secrets) if (x) out = out.split(x).join('[REDACTED]');
@@ -74,11 +74,11 @@ export function createLogger(file, secrets = []) {
   };
 }
 
-// ---------- ρυθμίσεις ----------
+// ---------- settings ----------
 function checkPrivate(file) {
   const st = fs.lstatSync(file);
-  if (!st.isFile()) throw new Error(`${file}: δεν είναι κανονικό αρχείο`);
-  if (st.mode & 0o077) throw new Error(`${file}: δικαιώματα ${(st.mode & 0o777).toString(8)}, χρειάζεται 600 (chmod 600)`);
+  if (!st.isFile()) throw new Error(`${file}: not a regular file`);
+  if (st.mode & 0o077) throw new Error(`${file}: permissions ${(st.mode & 0o777).toString(8)}, needs 600 (chmod 600)`);
 }
 
 export function loadSettings(p) {
@@ -91,9 +91,9 @@ export function loadSettings(p) {
     if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
   }
   const token = env.TELEGRAM_BOT_TOKEN;
-  if (!token || !/^\d+:[A-Za-z0-9_-]{30,}$/.test(token)) throw new Error('secrets.env: λείπει ή είναι άκυρο το TELEGRAM_BOT_TOKEN');
+  if (!token || !/^\d+:[A-Za-z0-9_-]{30,}$/.test(token)) throw new Error('secrets.env: TELEGRAM_BOT_TOKEN is missing or invalid');
   const ownerId = Number(raw.owner_id);
-  if (!Number.isSafeInteger(ownerId) || ownerId <= 0) throw new Error('config.json: άκυρο owner_id');
+  if (!Number.isSafeInteger(ownerId) || ownerId <= 0) throw new Error('config.json: invalid owner_id');
   const config = {
     owner_id: ownerId,
     model: MODELS.includes(raw.model) ? raw.model : 'sonnet',
@@ -109,28 +109,28 @@ export function saveConfig(p, config) {
   fs.renameSync(tmp, p.config);
 }
 
-// ---------- αρχεία μόνο από downloads ----------
-// Επιστρέφει {buf, name} ή {err}. Ποτέ δεν ανοίγει κάτι έξω από το downloads.
+// ---------- files only from downloads ----------
+// Returns {buf, name} or {err}. Never opens anything outside downloads.
 export async function readDownload(p, name) {
   if (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name.includes('..') || path.basename(name) !== name) {
-    return { err: 'μη επιτρεπτό όνομα' };
+    return { err: 'name not allowed' };
   }
   let realBase, realDl;
-  try { realBase = await fsp.realpath(p.base); realDl = await fsp.realpath(p.downloads); } catch { return { err: 'λείπει ο φάκελος downloads' }; }
-  if (!realDl.startsWith(realBase + path.sep)) return { err: 'ο downloads δείχνει έξω από το clickwhisper' };
+  try { realBase = await fsp.realpath(p.base); realDl = await fsp.realpath(p.downloads); } catch { return { err: 'downloads folder is missing' }; }
+  if (!realDl.startsWith(realBase + path.sep)) return { err: 'downloads points outside clickwhisper' };
   const full = path.join(realDl, name);
   let fh;
   try {
     fh = await fsp.open(full, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW); // symlink -> ELOOP
   } catch (e) {
-    return { err: e.code === 'ELOOP' ? 'symlink' : `δεν ανοίγει (${e.code})` };
+    return { err: e.code === 'ELOOP' ? 'symlink' : `cannot open (${e.code})` };
   }
   try {
     const st = await fh.stat();
-    if (!st.isFile()) return { err: 'όχι κανονικό αρχείο' };
-    if (st.nlink > 1) return { err: 'hard link' }; // θα μπορούσε να δείχνει σε αρχείο έξω από downloads
-    if (st.size > MAX_DOC) return { err: 'πάνω από 50 MB' };
-    if (path.dirname(await fsp.realpath(full)) !== realDl) return { err: 'έξω από downloads' };
+    if (!st.isFile()) return { err: 'not a regular file' };
+    if (st.nlink > 1) return { err: 'hard link' }; // could point to a file outside downloads
+    if (st.size > MAX_DOC) return { err: 'over 50 MB' };
+    if (path.dirname(await fsp.realpath(full)) !== realDl) return { err: 'outside downloads' };
     return { buf: await fh.readFile(), name };
   } finally {
     await fh.close();
@@ -156,16 +156,16 @@ export function telegramApi(token, fetchImpl = fetch) {
 const cut = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 const HELP = [
-  `${PROJECT}: γράψε μια εργασία σε απλό κείμενο και την ξεκινάω.`,
-  '/stop – σταματά την εργασία',
-  '/status – τι γίνεται τώρα',
-  '/model haiku|sonnet|opus – αλλαγή μοντέλου',
-  '/sites – λίστα επιτρεπτών sites',
+  `${PROJECT}: send me a task in plain text and I'll start on it.`,
+  '/stop – stop the task',
+  '/status – what is happening now',
+  '/model haiku|sonnet|opus – switch model',
+  '/sites – list allowed sites',
   '/sites add <host> · /sites remove <host>',
-  '/help – αυτή η βοήθεια',
+  '/help – this help',
 ].join('\n');
 
-// ---------- η γέφυρα ----------
+// ---------- the bridge ----------
 export class Bridge {
   constructor({ config, api, paths, log = () => {}, persist = (c) => saveConfig(paths, c) }) {
     Object.assign(this, { config, api, paths, log, persist });
@@ -190,7 +190,7 @@ export class Bridge {
     return true;
   }
 
-  // ---- Telegram -> γέφυρα ----
+  // ---- Telegram -> bridge ----
   async handleUpdate(u) {
     if (u.callback_query) {
       const cq = u.callback_query;
@@ -200,7 +200,7 @@ export class Bridge {
       }
       const m = /^ap:([0-9a-f]{16}):([yn])$/.exec(cq.data || '');
       const known = m && this.approvals.has(m[1]);
-      try { await this.api('answerCallbackQuery', { callback_query_id: cq.id, text: known ? 'OK' : 'Έληξε ή απαντήθηκε ήδη' }); } catch (e) { this.log(e); }
+      try { await this.api('answerCallbackQuery', { callback_query_id: cq.id, text: known ? 'OK' : 'Expired or already answered' }); } catch (e) { this.log(e); }
       if (known) await this.resolveApproval(m[1], m[2] === 'y', false);
       return;
     }
@@ -210,7 +210,7 @@ export class Bridge {
       this.log('rejected message from', msg.from?.id, 'chat', msg.chat?.id);
       return;
     }
-    if (typeof msg.text !== 'string' || !msg.text.trim()) return this.send('Δέχομαι μόνο κείμενο.');
+    if (typeof msg.text !== 'string' || !msg.text.trim()) return this.send('I only take text messages.');
     return this.handleText(msg.text.trim());
   }
 
@@ -222,51 +222,51 @@ export class Bridge {
       case '/start':
       case '/help': return this.send(HELP);
       case '/stop':
-        if (!this.task) return this.send('Δεν τρέχει εργασία.');
-        return this.stopTask('Σταμάτησε (/stop).');
+        if (!this.task) return this.send('No task is running.');
+        return this.stopTask('Stopped (/stop).');
       case '/status': {
-        const ext = this.ext ? 'συνδεδεμένη' : 'ΔΕΝ είναι συνδεδεμένη';
-        if (!this.task) return this.send(`Καμία εργασία. Επέκταση: ${ext}. Μοντέλο: ${this.config.model}.`);
+        const ext = this.ext ? 'connected' : 'NOT connected';
+        if (!this.task) return this.send(`No task running. Extension: ${ext}. Model: ${this.config.model}.`);
         const sec = Math.round((Date.now() - this.task.startedAt) / 1000);
         this.extSend({ type: 'status_request' });
-        return this.send(`Τρέχει: «${cut(this.task.text, 200)}» εδώ και ${sec}s. Επέκταση: ${ext}.`);
+        return this.send(`Running: "${cut(this.task.text, 200)}" for ${sec}s. Extension: ${ext}.`);
       }
       case '/model': {
         const m = (args[0] || '').toLowerCase();
-        if (!m) return this.send(`Μοντέλο: ${this.config.model}. Αλλαγή: /model haiku|sonnet|opus`);
-        if (!MODELS.includes(m)) return this.send('Επιτρέπονται: haiku, sonnet, opus');
+        if (!m) return this.send(`Model: ${this.config.model}. To switch: /model haiku|sonnet|opus`);
+        if (!MODELS.includes(m)) return this.send('Choose one of: haiku, sonnet, opus');
         this.config.model = m;
         this.persist(this.config);
         this.extSend({ type: 'config', model: m });
-        return this.send(`Μοντέλο: ${m} (ισχύει από την επόμενη εργασία).`);
+        return this.send(`Model: ${m} (from the next task on).`);
       }
       case '/sites': {
         const list = this.config.allowlist;
         const [sub, rawHost] = args;
-        if (!sub) return this.send(list.length ? 'Επιτρεπτά sites:\n' + list.join('\n') : 'Η λίστα είναι άδεια.');
+        if (!sub) return this.send(list.length ? 'Allowed sites:\n' + list.join('\n') : 'The list is empty.');
         const host = (rawHost || '').toLowerCase();
-        if (!HOST_RE.test(host)) return this.send('Γράψε host, π.χ. /sites add example.com');
+        if (!HOST_RE.test(host)) return this.send('Give me a host, e.g. /sites add example.com');
         if (sub === 'add') { if (!list.includes(host)) list.push(host); }
         else if (sub === 'remove') { this.config.allowlist = list.filter((h) => h !== host); }
-        else return this.send('Χρήση: /sites, /sites add <host>, /sites remove <host>');
+        else return this.send('Usage: /sites, /sites add <host>, /sites remove <host>');
         this.persist(this.config);
         this.extSend({ type: 'config', allowlist: this.config.allowlist });
-        return this.send(`OK. Επιτρεπτά: ${this.config.allowlist.join(', ') || '(κανένα)'}`);
+        return this.send(`OK. Allowed: ${this.config.allowlist.join(', ') || '(none)'}`);
       }
-      default: return this.send('Άγνωστη εντολή. /help');
+      default: return this.send('Unknown command. /help');
     }
   }
 
   async startTask(text) {
-    if (this.task) return this.send('Τρέχει ήδη μια εργασία. /status για να δεις, /stop για να τη σταματήσεις.');
-    if (!this.ext) return this.send('Ο Chrome/η επέκταση δεν είναι συνδεδεμένη.');
+    if (this.task) return this.send('A task is already running. /status to check it, /stop to stop it.');
+    if (!this.ext) return this.send('Chrome or the extension is not connected.');
     const id = crypto.randomUUID();
     const { limits, model, allowlist } = this.config;
     this.task = { id, text, startedAt: Date.now() };
-    this.task.timer = setTimeout(() => this.stopTask(`Ξεπέρασε το όριο των ${limits.maxMinutes} λεπτών, σταμάτησε.`), limits.maxMinutes * 60_000);
+    this.task.timer = setTimeout(() => this.stopTask(`Hit the ${limits.maxMinutes}-minute limit, so I stopped it.`), limits.maxMinutes * 60_000);
     this.extSend({ type: 'task', id, text, model, limits: { ...limits }, allowlist: [...allowlist] });
     this.log('task start', id);
-    return this.send('Ξεκίνησα.');
+    return this.send('Started.');
   }
 
   async stopTask(reason) {
@@ -295,10 +295,10 @@ export class Bridge {
     if (a.messageId) {
       try { await this.api('editMessageReplyMarkup', { chat_id: this.owner, message_id: a.messageId, reply_markup: { inline_keyboard: [] } }); } catch (e) { this.log(e); }
     }
-    return this.send(timedOut ? '⏱ Καμία απάντηση σε 10′ → Όχι.' : approved ? '✅ Εγκρίθηκε.' : '❌ Απορρίφθηκε.');
+    return this.send(timedOut ? '⏱ No answer in 10′, so: No.' : approved ? '✅ Approved.' : '❌ Declined.');
   }
 
-  // ---- επέκταση -> γέφυρα (όλα τα κείμενα είναι ΔΕΔΟΜΕΝΑ, χωρίς parse_mode) ----
+  // ---- extension -> bridge (all texts are DATA, no parse_mode) ----
   async handleExtMessage(m) {
     if (!m || typeof m !== 'object' || typeof m.type !== 'string') return this.log('bad ext message');
     const current = this.task && m.id === this.task.id;
@@ -310,8 +310,8 @@ export class Bridge {
       case 'screenshot': return this.sendScreenshot(m);
       case 'file': return this.sendFile(m);
       case 'cost': {
-        // Η επέκταση στέλνει cost μετά από κάθε απάντηση του μοντέλου (σύνολο ως τώρα): κρατάμε το τελευταίο και το
-        // δείχνουμε μία φορά με το result· ένα cost μετά από /stop (η εργασία έχει ήδη κλείσει εδώ) δείχνεται αμέσως.
+        // The extension sends cost after every model reply (running total): keep the latest and show it
+        // once with the result. A cost after /stop (the task is already closed here) is shown right away.
         const line = `💰 $${Number(m.usd || 0).toFixed(4)} (in ${Number(m.inputTokens) || 0} / out ${Number(m.outputTokens) || 0} tokens)`;
         if (current) { this.task.costLine = line; return; }
         return this.send(line);
@@ -324,13 +324,13 @@ export class Bridge {
         this.endTask();
         return this.send(`${m.ok === true ? '✅' : '❌'} ${cut(m.text, 3800)}${costLine ? '\n' + costLine : ''}`);
       case 'forbidden':
-        return this.send(`⛔ Δεν επιτρέπεται (${cut(m.kind, 30)}), δεν το έκανα.\n${cut(m.url, 300)}\n${cut(m.detail, 1000)}`);
+        return this.send(`⛔ Not allowed (${cut(m.kind, 30)}), so I didn't do it.\n${cut(m.url, 300)}\n${cut(m.detail, 1000)}`);
       case 'approval_request': return this.askApproval(m);
       case 'status':
         return this.send(m.busy
-          ? `Κατάσταση επέκτασης: δουλεύει. Βήμα: ${cut(m.step, 300)} · ${Number(m.elapsedSec) || 0}s · $${Number(m.usd || 0).toFixed(4)}`
-          : 'Κατάσταση επέκτασης: ελεύθερη.');
-      case 'error': return this.send(`⚠️ Σφάλμα επέκτασης: ${cut(m.message, 1000)}`);
+          ? `Extension: working. Step: ${cut(m.step, 300)} · ${Number(m.elapsedSec) || 0}s · $${Number(m.usd || 0).toFixed(4)}`
+          : 'Extension: idle.');
+      case 'error': return this.send(`⚠️ Extension error: ${cut(m.message, 1000)}`);
       default: return this.log('unknown ext type', cut(m.type, 40));
     }
   }
@@ -341,7 +341,7 @@ export class Bridge {
       this.lastStepAt = Date.now();
       return this.send(`▶️ ${text}`);
     }
-    this.pendingStep = text; // κρατάμε μόνο το πιο πρόσφατο
+    this.pendingStep = text; // keep only the latest
     if (!this.stepTimer) this.stepTimer = setTimeout(() => { this.stepTimer = null; this.flushStep(); }, Math.max(wait, 0));
   }
 
@@ -360,8 +360,8 @@ export class Bridge {
     a.timer = setTimeout(() => this.resolveApproval(tok, false, true), APPROVAL_MS);
     this.approvals.set(tok, a);
     const sent = await this.send(
-      `❓ Θέλει έγκριση (${cut(m.kind, 30)}):\n${cut(m.url, 300)}\n${cut(m.detail, 1500)}\n\nΧωρίς απάντηση σε 10′ = Όχι.`,
-      { reply_markup: { inline_keyboard: [[{ text: '✅ Ναι', callback_data: `ap:${tok}:y` }, { text: '❌ Όχι', callback_data: `ap:${tok}:n` }]] } },
+      `❓ Needs your approval (${cut(m.kind, 30)}):\n${cut(m.url, 300)}\n${cut(m.detail, 1500)}\n\nNo answer in 10′ means No.`,
+      { reply_markup: { inline_keyboard: [[{ text: '✅ Yes', callback_data: `ap:${tok}:y` }, { text: '❌ No', callback_data: `ap:${tok}:n` }]] } },
     );
     if (sent) a.messageId = sent.message_id;
   }
@@ -381,7 +381,7 @@ export class Bridge {
     const r = await readDownload(this.paths, m.name);
     if (r.err) {
       this.log('file rejected:', JSON.stringify(cut(m.name, 300)), r.err);
-      return this.send(`⛔ Αρνήθηκα να στείλω το αρχείο (${r.err}).`);
+      return this.send(`⛔ I refused to send the file (${r.err}).`);
     }
     const fd = new FormData();
     fd.set('chat_id', String(this.owner));
@@ -389,7 +389,7 @@ export class Bridge {
     try { await this.api('sendDocument', fd); this.log('file sent', r.name); } catch (e) { this.log('sendDocument failed:', e); }
   }
 
-  // ---- Unix socket για τον native host ----
+  // ---- Unix socket for the native host ----
   async listen() {
     const { run, sock } = this.paths;
     fs.mkdirSync(run, { recursive: true, mode: 0o700 });
@@ -405,7 +405,7 @@ export class Bridge {
     if (this.ext) { this.log('new extension connection replaces old'); this.ext.destroy(); }
     this.ext = s;
     this.log('extension connected');
-    // Πρώτο μήνυμα προς την επέκταση: με το pong μηδενίζει το backoff επανασύνδεσης (native-channel.ts).
+    // First message to the extension: its pong resets the reconnect backoff (native-channel.ts).
     this.extSend({ type: 'ping' });
     let buf = '';
     s.setEncoding('utf8');
@@ -427,7 +427,7 @@ export class Bridge {
       if (this.ext !== s) return;
       this.ext = null;
       this.log('extension disconnected');
-      if (this.task) { this.endTask(); this.send('⚠️ Η επέκταση αποσυνδέθηκε· η εργασία σταμάτησε.'); }
+      if (this.task) { this.endTask(); this.send('⚠️ The extension disconnected, so the task stopped.'); }
     });
   }
 
@@ -454,8 +454,8 @@ async function main() {
   let settings;
   try { settings = loadSettings(paths); } catch (e) {
     createLogger(paths.log)('refusing to start:', e);
-    process.stderr.write(`bridge: δεν ξεκινά: ${redact(e.message)}\n`);
-    process.exit(0); // exit 0: το LaunchAgent (SuccessfulExit=false) δεν το ξαναξεκινά σε βρόχο
+    process.stderr.write(`bridge: not starting: ${redact(e.message)}\n`);
+    process.exit(0); // exit 0: the LaunchAgent (SuccessfulExit=false) won't restart it in a loop
   }
   const log = createLogger(paths.log, [settings.token]);
   process.on('uncaughtException', (e) => { log('uncaught:', e); process.exit(1); });

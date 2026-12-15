@@ -2,17 +2,17 @@
 // Copyright the project contributors. Licensed under the Apache License, Version 2.0
 // (the "License"); you may not use this file except in compliance with the License.
 // You may obtain a copy at http://www.apache.org/licenses/LICENSE-2.0
-// Λεπτός relay: Chrome native messaging (4-byte LE μήκος + JSON) <-> Unix socket (NDJSON).
+// Thin relay: Chrome native messaging (4-byte LE length + JSON) <-> Unix socket (NDJSON).
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const MAX_TO_CHROME = 1024 * 1024; // όριο Chrome host->extension
-export const MAX_FROM_CHROME = 64 * 1024 * 1024; // όριο Chrome extension->host
+export const MAX_TO_CHROME = 1024 * 1024; // Chrome host->extension limit
+export const MAX_FROM_CHROME = 64 * 1024 * 1024; // Chrome extension->host limit
 
-// JSON (string) -> frame. Πετάει RangeError αν ξεπερνά το 1 MB.
+// JSON (string) -> frame. Throws RangeError above 1 MB.
 export function encodeFrame(json) {
   const body = Buffer.from(json, 'utf8');
   if (body.length > MAX_TO_CHROME) throw new RangeError(`message ${body.length} bytes > 1 MB`);
@@ -21,7 +21,7 @@ export function encodeFrame(json) {
   return Buffer.concat([head, body]);
 }
 
-// Δέχεται κομμάτια οποιουδήποτε μεγέθους, επιστρέφει πλήρη μηνύματα (strings).
+// Takes chunks of any size, returns complete messages (strings).
 export class FrameDecoder {
   buf = Buffer.alloc(0);
   push(chunk) {
@@ -49,9 +49,9 @@ export class LineDecoder {
   }
 }
 
-// Ξανα-σειριοποίηση: εγγυάται έγκυρο JSON σε μία γραμμή.
+// Re-serialize: guarantees valid JSON on one line.
 const normalize = (s) => JSON.stringify(JSON.parse(s));
-const warn = (msg) => process.stderr.write(`native-host: ${msg}\n`); // το Chrome το γράφει στο δικό του log
+const warn = (msg) => process.stderr.write(`native-host: ${msg}\n`); // Chrome writes it to its own log
 
 function main() {
   const base = process.env.CLICKWHISPER_HOME || path.join(os.homedir(), 'clickwhisper');
@@ -78,7 +78,7 @@ function main() {
       try { sock.write(normalize(f) + '\n'); } catch { warn('dropped invalid JSON from Chrome'); }
     }
   });
-  process.stdin.on('end', () => sock.end()); // το Chrome έκλεισε τη θύρα
+  process.stdin.on('end', () => sock.end()); // Chrome closed the port
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

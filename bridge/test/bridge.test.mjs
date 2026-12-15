@@ -13,7 +13,7 @@ import { Bridge, getPaths, loadSettings, checkLimits, createLogger, readDownload
 
 const OWNER = 111;
 const STRANGER = 999;
-// ψεύτικο token, φτιάχνεται εδώ ώστε να μην υπάρχει αυτούσιο στον κώδικα
+// fake token, built here so it never appears whole in the source
 const TOKEN = ['123456789', 'X'.repeat(35)].join(':');
 const flush = () => new Promise((r) => setImmediate(r));
 
@@ -33,64 +33,64 @@ function setup() {
 const msg = (from, text, chatType = 'private') => ({ update_id: 1, message: { from: { id: from }, chat: { id: chatType === 'private' ? from : -5, type: chatType }, text } });
 const cb = (from, data) => ({ update_id: 2, callback_query: { id: 'q', from: { id: from }, data, message: { chat: { id: OWNER, type: 'private' } } } });
 
-test('μήνυμα από άλλο ID αγνοείται σιωπηλά (μόνο log)', async () => {
+test('message from another ID is ignored silently (log only)', async () => {
   const { b, calls, logs, ext } = setup();
   b.ext = ext;
-  await b.handleUpdate(msg(STRANGER, 'κάνε κάτι'));
+  await b.handleUpdate(msg(STRANGER, 'do something'));
   await b.handleUpdate(msg(STRANGER, '/stop'));
   assert.equal(calls.length, 0);
   assert.equal(ext.sent.length, 0);
   assert.ok(logs.some((l) => l.includes('rejected message from 999')));
 });
 
-test('μήνυμα του owner σε group αγνοείται', async () => {
+test('owner message in a group is ignored', async () => {
   const { b, calls, ext } = setup();
   b.ext = ext;
-  await b.handleUpdate(msg(OWNER, 'κάνε κάτι', 'group'));
+  await b.handleUpdate(msg(OWNER, 'do something', 'group'));
   assert.equal(calls.length, 0);
   assert.equal(ext.sent.length, 0);
 });
 
-test('νέα εργασία: «Ξεκίνησα», task στην επέκταση, δεύτερη → «τρέχει ήδη»', async () => {
+test('new task: "Started.", task sent to the extension, a second one gets "already running"', async () => {
   const { b, ext, texts } = setup();
   b.ext = ext;
-  await b.handleUpdate(msg(OWNER, 'βρες τον καιρό'));
-  assert.equal(texts()[0], 'Ξεκίνησα.');
+  await b.handleUpdate(msg(OWNER, 'check the weather'));
+  assert.equal(texts()[0], 'Started.');
   const t = ext.sent[0];
   assert.equal(t.type, 'task');
-  assert.equal(t.text, 'βρες τον καιρό');
+  assert.equal(t.text, 'check the weather');
   assert.equal(t.model, 'sonnet');
   assert.deepEqual(t.allowlist, ['example.com']);
   assert.deepEqual(t.limits, { maxMinutes: 15, maxUsd: 1, maxSteps: 50 });
-  await b.handleUpdate(msg(OWNER, 'κι άλλη'));
-  assert.match(texts()[1], /Τρέχει ήδη/);
+  await b.handleUpdate(msg(OWNER, 'another one'));
+  assert.match(texts()[1], /already running/);
   assert.equal(ext.sent.length, 1);
   b.endTask();
 });
 
-test('χωρίς επέκταση → «δεν είναι συνδεδεμένη»', async () => {
+test('no extension: "not connected"', async () => {
   const { b, texts } = setup();
-  await b.handleUpdate(msg(OWNER, 'κάνε κάτι'));
-  assert.equal(texts()[0], 'Ο Chrome/η επέκταση δεν είναι συνδεδεμένη.');
+  await b.handleUpdate(msg(OWNER, 'do something'));
+  assert.equal(texts()[0], 'Chrome or the extension is not connected.');
   assert.equal(b.task, null);
 });
 
-test('/stop στέλνει stop με το id της εργασίας', async () => {
+test('/stop sends stop with the task id', async () => {
   const { b, ext, texts } = setup();
   b.ext = ext;
-  await b.handleUpdate(msg(OWNER, 'εργασία'));
+  await b.handleUpdate(msg(OWNER, 'task'));
   const id = ext.sent[0].id;
   await b.handleUpdate(msg(OWNER, '/stop'));
   assert.deepEqual(ext.sent[1], { type: 'stop', id });
   assert.equal(b.task, null);
-  assert.match(texts().at(-1), /Σταμάτησε/);
+  assert.match(texts().at(-1), /Stopped/);
 });
 
 test('/status, /model, /sites', async () => {
   const { b, ext, texts } = setup();
   b.ext = ext;
   await b.handleUpdate(msg(OWNER, '/status'));
-  assert.match(texts().at(-1), /Καμία εργασία/);
+  assert.match(texts().at(-1), /No task running/);
   await b.handleUpdate(msg(OWNER, '/model opus'));
   assert.equal(b.config.model, 'opus');
   assert.deepEqual(ext.sent.at(-1), { type: 'config', model: 'opus' });
@@ -102,16 +102,16 @@ test('/status, /model, /sites', async () => {
   assert.deepEqual(ext.sent.at(-1), { type: 'config', allowlist: ['wikipedia.org'] });
   await b.handleUpdate(msg(OWNER, '/sites add ../../etc'));
   assert.deepEqual(b.config.allowlist, ['wikipedia.org']);
-  await b.handleUpdate(msg(OWNER, 'εργασία'));
+  await b.handleUpdate(msg(OWNER, 'task'));
   await b.handleUpdate(msg(OWNER, '/status'));
   assert.deepEqual(ext.sent.at(-1), { type: 'status_request' });
   b.endTask();
 });
 
-test('κουμπί από άλλο ID αγνοείται· του owner δουλεύει μία φορά', async () => {
+test('button from another ID is ignored; the owner\'s works once', async () => {
   const { b, ext, calls } = setup();
   b.ext = ext;
-  await b.handleExtMessage({ type: 'approval_request', requestId: 'r1', id: 't', kind: 'submit', url: 'https://x', detail: 'φόρμα' });
+  await b.handleExtMessage({ type: 'approval_request', requestId: 'r1', id: 't', kind: 'submit', url: 'https://x', detail: 'form' });
   const kb = calls.find((c) => c.body?.reply_markup).body.reply_markup.inline_keyboard[0];
   const yes = kb[0].callback_data;
   await b.handleUpdate(cb(STRANGER, yes));
@@ -121,11 +121,11 @@ test('κουμπί από άλλο ID αγνοείται· του owner δουλ
   assert.deepEqual(ext.sent, [{ type: 'approval', requestId: 'r1', approved: true }]);
   await b.handleUpdate(cb(OWNER, yes));
   await b.handleUpdate(cb(OWNER, kb[1].callback_data));
-  assert.equal(ext.sent.length, 1, 'δεύτερο πάτημα δεν στέλνει τίποτα');
-  assert.equal(calls.filter((c) => c.method === 'answerCallbackQuery').at(-1).body.text, 'Έληξε ή απαντήθηκε ήδη');
+  assert.equal(ext.sent.length, 1, 'a second press sends nothing');
+  assert.equal(calls.filter((c) => c.method === 'answerCallbackQuery').at(-1).body.text, 'Expired or already answered');
 });
 
-test('χωρίς απάντηση σε 10′ → approved:false (fake timers)', async () => {
+test('no answer in 10′ gives approved:false (fake timers)', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   try {
     const { b, ext, texts } = setup();
@@ -137,62 +137,62 @@ test('χωρίς απάντηση σε 10′ → approved:false (fake timers)', 
     mock.timers.tick(1);
     await flush(); await flush();
     assert.deepEqual(ext.sent, [{ type: 'approval', requestId: 'r2', approved: false }]);
-    assert.match(texts().at(-1), /10′ → Όχι/);
+    assert.match(texts().at(-1), /No answer in 10′, so: No/);
     assert.equal(b.approvals.size, 0);
   } finally { mock.timers.reset(); }
 });
 
-test('maxMinutes: η γέφυρα στέλνει μόνη της stop', async () => {
+test('maxMinutes: the bridge sends stop on its own', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   try {
     const { b, ext, texts } = setup();
     b.ext = ext;
     b.config.limits.maxMinutes = 2;
-    await b.handleUpdate(msg(OWNER, 'εργασία'));
+    await b.handleUpdate(msg(OWNER, 'task'));
     mock.timers.tick(2 * 60_000);
     await flush();
     assert.deepEqual(ext.sent[1], { type: 'stop', id: ext.sent[0].id });
-    assert.match(texts().at(-1), /όριο των 2 λεπτών/);
+    assert.match(texts().at(-1), /2-minute limit/);
     assert.equal(b.task, null);
   } finally { mock.timers.reset(); }
 });
 
-test('steps με throttling: όχι spam, κρατά το πιο πρόσφατο', async () => {
+test('throttled steps: no spam, keeps the latest', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 100_000 });
   try {
     const { b, ext, texts } = setup();
     b.ext = ext;
-    await b.handleUpdate(msg(OWNER, 'εργασία'));
+    await b.handleUpdate(msg(OWNER, 'task'));
     const id = ext.sent[0].id;
-    for (let i = 1; i <= 5; i++) await b.handleExtMessage({ type: 'step', id, text: `βήμα ${i}` });
-    await b.handleExtMessage({ type: 'step', id: 'άλλο', text: 'ξένο' });
-    assert.deepEqual(texts().filter((t) => t.startsWith('▶️')), ['▶️ βήμα 1']);
+    for (let i = 1; i <= 5; i++) await b.handleExtMessage({ type: 'step', id, text: `step ${i}` });
+    await b.handleExtMessage({ type: 'step', id: 'other', text: 'foreign' });
+    assert.deepEqual(texts().filter((t) => t.startsWith('▶️')), ['▶️ step 1']);
     mock.timers.tick(STEP_THROTTLE_MS);
     await flush();
-    assert.deepEqual(texts().filter((t) => t.startsWith('▶️')), ['▶️ βήμα 1', '▶️ βήμα 5']);
-    await b.handleExtMessage({ type: 'result', id, ok: true, text: 'τέλος' });
-    assert.equal(texts().at(-1), '✅ τέλος');
+    assert.deepEqual(texts().filter((t) => t.startsWith('▶️')), ['▶️ step 1', '▶️ step 5']);
+    await b.handleExtMessage({ type: 'result', id, ok: true, text: 'done' });
+    assert.equal(texts().at(-1), '✅ done');
     assert.equal(b.task, null);
   } finally { mock.timers.reset(); }
 });
 
-test('forbidden, error, cost, screenshot προωθούνται', async () => {
+test('forbidden, error, cost and screenshot are forwarded', async () => {
   const { b, calls, texts } = setup();
   await b.handleExtMessage({ type: 'forbidden', id: 't', kind: 'payment', url: 'https://shop', detail: 'checkout' });
   assert.match(texts().at(-1), /^⛔/);
-  await b.handleExtMessage({ type: 'error', message: 'κάτι' });
+  await b.handleExtMessage({ type: 'error', message: 'something' });
   assert.match(texts().at(-1), /^⚠️/);
   await b.handleExtMessage({ type: 'cost', id: 't', usd: 0.0123, inputTokens: 10, outputTokens: 5 });
-  assert.match(texts().at(-1), /0\.0123/); // cost χωρίς τρέχουσα εργασία (π.χ. μετά από /stop): αμέσως
-  await b.handleExtMessage({ type: 'screenshot', id: 't', caption: 'σελίδα', jpegBase64: Buffer.from('jpegdata').toString('base64') });
+  assert.match(texts().at(-1), /0\.0123/); // cost with no current task (e.g. after /stop): sent right away
+  await b.handleExtMessage({ type: 'screenshot', id: 't', caption: 'page', jpegBase64: Buffer.from('jpegdata').toString('base64') });
   const ph = calls.find((c) => c.method === 'sendPhoto');
   assert.ok(ph.body instanceof FormData);
   assert.equal(ph.body.get('chat_id'), String(OWNER));
   assert.equal(Buffer.from(await ph.body.get('photo').arrayBuffer()).toString(), 'jpegdata');
-  for (const c of calls) assert.equal(c.body.parse_mode, undefined, 'ποτέ parse_mode');
+  for (const c of calls) assert.equal(c.body.parse_mode, undefined, 'never parse_mode');
 });
 
-test('file: μόνο κανονικά αρχεία μέσα στο downloads', async () => {
+test('file: only regular files inside downloads', async () => {
   const { b, p, base, calls, texts } = setup();
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-'));
   fs.writeFileSync(path.join(outside, 'secret.txt'), 'SECRET');
@@ -205,7 +205,7 @@ test('file: μόνο κανονικά αρχεία μέσα στο downloads', a
 
   for (const bad of ['../config-copy.txt', '..', path.join(outside, 'secret.txt'), '/etc/passwd', 'dir/x', 'link.txt', 'innerlink.csv', 'hard.txt', 'dir', 'missing.txt', '', 'a\0b', 42]) {
     const r = await readDownload(p, bad);
-    assert.ok(r.err, `πρέπει να απορριφθεί: ${JSON.stringify(bad)}`);
+    assert.ok(r.err, `must be rejected: ${JSON.stringify(bad)}`);
     await b.handleExtMessage({ type: 'file', id: 't', name: bad });
   }
   assert.equal(calls.filter((c) => c.method === 'sendDocument').length, 0);
@@ -216,65 +216,65 @@ test('file: μόνο κανονικά αρχεία μέσα στο downloads', a
   assert.equal(doc.name, 'report.csv');
   assert.equal(await doc.text(), 'a,b\n1,2\n');
 
-  // downloads που είναι symlink προς φάκελο έξω από το clickwhisper
+  // downloads as a symlink to a folder outside clickwhisper
   fs.rmSync(p.downloads, { recursive: true });
   fs.symlinkSync(outside, p.downloads);
-  assert.match((await readDownload(p, 'secret.txt')).err, /έξω/);
+  assert.match((await readDownload(p, 'secret.txt')).err, /outside/);
 });
 
-test('permissions: secrets/config 0644 → άρνηση εκκίνησης', () => {
+test('permissions: secrets/config 0644 refuses to start', () => {
   const { p } = setup();
   fs.writeFileSync(p.config, JSON.stringify({ owner_id: OWNER }), { mode: 0o600 });
   fs.writeFileSync(p.secrets, `TELEGRAM_BOT_TOKEN=${TOKEN}\n`, { mode: 0o644 });
   fs.chmodSync(p.secrets, 0o644);
-  assert.throws(() => loadSettings(p), /secrets\.env: δικαιώματα 644/);
+  assert.throws(() => loadSettings(p), /secrets\.env: permissions 644/);
   fs.chmodSync(p.secrets, 0o600);
   fs.chmodSync(p.config, 0o644);
-  assert.throws(() => loadSettings(p), /config\.json: δικαιώματα 644/);
+  assert.throws(() => loadSettings(p), /config\.json: permissions 644/);
   fs.chmodSync(p.config, 0o600);
   const s = loadSettings(p);
   assert.equal(s.token, TOKEN);
   assert.equal(s.config.owner_id, OWNER);
 });
 
-test('limits στο config.json: λάθος τιμή → σαφές σφάλμα, σωστή → περνά', () => {
+test('limits in config.json: a bad value gives a clear error, a good one passes', () => {
   assert.deepEqual(checkLimits(undefined), { maxMinutes: 15, maxUsd: 1, maxSteps: 50 });
   assert.deepEqual(checkLimits({ maxMinutes: 30 }), { maxMinutes: 30, maxUsd: 1, maxSteps: 50 });
   assert.deepEqual(checkLimits({ maxMinutes: 1, maxUsd: 0.5, maxSteps: 1000 }), { maxMinutes: 1, maxUsd: 0.5, maxSteps: 1000 });
   for (const bad of [{ maxMinutes: '15' }, { maxMinutes: 0 }, { maxMinutes: -5 }, { maxMinutes: 2000 }, { maxMinutes: 1.5 },
     { maxUsd: 0 }, { maxUsd: 1000 }, { maxUsd: NaN }, { maxSteps: 2.5 }, { maxSteps: null }, { maxStep: 10 }]) {
-    assert.throws(() => checkLimits(bad), /config\.json: (limits\.|άγνωστο)/, JSON.stringify(bad));
+    assert.throws(() => checkLimits(bad), /config\.json: (limits\.|unknown)/, JSON.stringify(bad));
   }
-  assert.throws(() => checkLimits(null), /αντικείμενο/);
-  assert.throws(() => checkLimits([1]), /αντικείμενο/);
+  assert.throws(() => checkLimits(null), /object/);
+  assert.throws(() => checkLimits([1]), /object/);
   const { p } = setup();
   fs.writeFileSync(p.secrets, `TELEGRAM_BOT_TOKEN=${TOKEN}\n`, { mode: 0o600 });
   fs.writeFileSync(p.config, JSON.stringify({ owner_id: OWNER, limits: { maxMinutes: '15' } }), { mode: 0o600 });
-  assert.throws(() => loadSettings(p), /limits\.maxMinutes = "15" δεν είναι έγκυρο/);
+  assert.throws(() => loadSettings(p), /limits\.maxMinutes = "15" is not valid/);
   fs.writeFileSync(p.config, JSON.stringify({ owner_id: OWNER, limits: { maxMinutes: 20 } }), { mode: 0o600 });
   assert.equal(loadSettings(p).config.limits.maxMinutes, 20);
 });
 
-test('η διεργασία bridge.mjs δεν ξεκινά με secrets 0644 (και δεν δείχνει token)', () => {
+test('bridge.mjs process does not start with secrets 0644 (and shows no token)', () => {
   const { p, base } = setup();
   fs.writeFileSync(p.config, JSON.stringify({ owner_id: OWNER }), { mode: 0o600 });
   fs.writeFileSync(p.secrets, `TELEGRAM_BOT_TOKEN=${TOKEN}\n`);
   fs.chmodSync(p.secrets, 0o644);
   const r = spawnSync(process.execPath, [new URL('../bridge.mjs', import.meta.url).pathname], { env: { ...process.env, CLICKWHISPER_HOME: base }, encoding: 'utf8', timeout: 10_000 });
   assert.equal(r.status, 0);
-  assert.match(r.stderr, /δεν ξεκινά/);
-  assert.ok(!fs.existsSync(p.sock), 'δεν άνοιξε socket');
+  assert.match(r.stderr, /not starting/);
+  assert.ok(!fs.existsSync(p.sock), 'no socket opened');
   const log = fs.readFileSync(p.log, 'utf8');
   assert.match(log, /refusing to start/);
   assert.ok(!log.includes(TOKEN) && !r.stderr.includes(TOKEN));
 });
 
-test('log χωρίς token/κλειδιά, με περιστροφή', () => {
+test('log without tokens/keys, with rotation', () => {
   const { p } = setup();
   const log = createLogger(p.log, [TOKEN]);
   log('fetch failed https://api.telegram.org/bot' + TOKEN + '/getUpdates');
   log(new Error('bad ' + TOKEN));
-  log(`άλλο token ${'987654321:' + 'Z'.repeat(35)} και κλειδί ${'sk-' + 'ant-api03-abcDEF_123'}`);
+  log(`another token ${'987654321:' + 'Z'.repeat(35)} and key ${'sk-' + 'ant-api03-abcDEF_123'}`);
   const text = fs.readFileSync(p.log, 'utf8');
   assert.ok(!text.includes(TOKEN));
   assert.ok(!text.includes('987654321:ZZZ'));
@@ -282,12 +282,12 @@ test('log χωρίς token/κλειδιά, με περιστροφή', () => {
   assert.equal((text.match(/\[REDACTED\]/g) || []).length, 4);
   assert.equal(fs.statSync(p.log).mode & 0o777, 0o600);
   fs.writeFileSync(p.log, Buffer.alloc(5 * 1024 * 1024 + 1));
-  log('μετά');
+  log('after');
   assert.ok(fs.existsSync(p.log + '.1'));
   assert.ok(fs.statSync(p.log).size < 1000);
 });
 
-test('Unix socket: 0700/0600, NDJSON και στις δύο κατευθύνσεις, αποσύνδεση', async () => {
+test('Unix socket: 0700/0600, NDJSON both ways, disconnect', async () => {
   const { b, p, texts } = setup();
   await b.listen();
   try {
@@ -297,35 +297,35 @@ test('Unix socket: 0700/0600, NDJSON και στις δύο κατευθύνσε
     await new Promise((r) => c.once('connect', r));
     let got = '';
     c.on('data', (d) => { got += d; });
-    c.write(JSON.stringify({ type: 'hello', version: '1' }) + '\n' + 'όχι json\n');
+    c.write(JSON.stringify({ type: 'hello', version: '1' }) + '\n' + 'not json\n');
     await new Promise((r) => setTimeout(r, 50));
     assert.ok(b.ext);
-    await b.handleUpdate(msg(OWNER, 'εργασία'));
+    await b.handleUpdate(msg(OWNER, 'task'));
     await new Promise((r) => setTimeout(r, 50));
     const [ping, task] = got.trim().split('\n').map((l) => JSON.parse(l));
-    assert.deepEqual(ping, { type: 'ping' }); // η γέφυρα μιλά πρώτη, ώστε η επέκταση να μηδενίσει το backoff
+    assert.deepEqual(ping, { type: 'ping' }); // the bridge speaks first so the extension can reset its backoff
     assert.equal(task.type, 'task');
-    // μήνυμα σπασμένο σε δύο κομμάτια
-    const line = JSON.stringify({ type: 'result', id: task.id, ok: true, text: 'έγινε' }) + '\n';
+    // message split in two chunks
+    const line = JSON.stringify({ type: 'result', id: task.id, ok: true, text: 'finished' }) + '\n';
     c.write(line.slice(0, 10));
     await new Promise((r) => setTimeout(r, 20));
     c.write(line.slice(10));
     await new Promise((r) => setTimeout(r, 50));
-    assert.equal(texts().at(-1), '✅ έγινε');
-    await b.handleUpdate(msg(OWNER, 'δεύτερη'));
+    assert.equal(texts().at(-1), '✅ finished');
+    await b.handleUpdate(msg(OWNER, 'second'));
     c.destroy();
     await new Promise((r) => setTimeout(r, 50));
     assert.equal(b.ext, null);
     assert.equal(b.task, null);
-    assert.match(texts().at(-1), /αποσυνδέθηκε/);
+    assert.match(texts().at(-1), /disconnected/);
   } finally { b.server.close(); }
 });
 
-test('poll(): mock Telegram, offset προχωρά, σφάλμα δικτύου δεν ρίχνει τη γέφυρα', async () => {
+test('poll(): mock Telegram, offset advances, a network error does not bring the bridge down', async () => {
   const { b, ext } = setup();
   b.ext = ext;
   const batches = [
-    [{ ...msg(STRANGER, 'ξένο'), update_id: 10 }, { ...msg(OWNER, 'εργασία'), update_id: 11 }],
+    [{ ...msg(STRANGER, 'foreign'), update_id: 10 }, { ...msg(OWNER, 'task'), update_id: 11 }],
     new Error('fetch failed'),
   ];
   const seen = [];
@@ -345,12 +345,12 @@ test('poll(): mock Telegram, offset προχωρά, σφάλμα δικτύου 
     await done;
   } finally { mock.timers.reset(); }
   assert.deepEqual(seen.slice(0, 2), [0, 12]);
-  assert.equal(ext.sent.length, 1, 'μόνο η εργασία του owner');
-  assert.equal(ext.sent[0].text, 'εργασία');
+  assert.equal(ext.sent.length, 1, 'only the owner\'s task');
+  assert.equal(ext.sent[0].text, 'task');
   b.endTask();
 });
 
-test('ολόκληρη διαδρομή: frame από Chrome → native-host.mjs → socket → γέφυρα → Telegram και πίσω', async () => {
+test('full path: frame from Chrome → native-host.mjs → socket → bridge → Telegram and back', async () => {
   const { spawn } = await import('node:child_process');
   const { encodeFrame, FrameDecoder } = await import('../native-host.mjs');
   const { b, base, texts } = setup();
@@ -362,25 +362,25 @@ test('ολόκληρη διαδρομή: frame από Chrome → native-host.mjs
   try {
     child.stdin.write(encodeFrame(JSON.stringify({ type: 'hello', version: '0.1' })));
     await new Promise((r) => setTimeout(r, 150));
-    assert.ok(b.ext, 'η γέφυρα βλέπει την επέκταση');
-    await b.handleUpdate(msg(OWNER, 'περίληψη σελίδας'));
+    assert.ok(b.ext, 'the bridge sees the extension');
+    await b.handleUpdate(msg(OWNER, 'summarize the page'));
     await new Promise((r) => setTimeout(r, 100));
     assert.deepEqual(toChrome[0], { type: 'ping' });
     assert.equal(toChrome[1].type, 'task');
-    child.stdin.write(encodeFrame(JSON.stringify({ type: 'result', id: toChrome[1].id, ok: true, text: 'η περίληψη' })));
+    child.stdin.write(encodeFrame(JSON.stringify({ type: 'result', id: toChrome[1].id, ok: true, text: 'the summary' })));
     await new Promise((r) => setTimeout(r, 150));
-    assert.equal(texts().at(-1), '✅ η περίληψη');
+    assert.equal(texts().at(-1), '✅ the summary');
   } finally { child.kill(); b.server.close(); }
 });
 
-test('cost κατά τη διάρκεια της εργασίας: όχι μήνυμα ανά απάντηση, μόνο το τελευταίο μαζί με το result', async () => {
+test('cost during a task: no message per reply, only the latest together with the result', async () => {
   const { b, ext, texts } = setup();
   b.ext = ext;
-  await b.handleUpdate(msg(OWNER, 'εργασία'));
+  await b.handleUpdate(msg(OWNER, 'task'));
   const id = ext.sent.find((m) => m.type === 'task').id;
   const before = texts().length;
   for (let i = 1; i <= 5; i++) await b.handleExtMessage({ type: 'cost', id, usd: 0.001 * i, inputTokens: i, outputTokens: i });
   assert.equal(texts().length, before);
-  await b.handleExtMessage({ type: 'result', id, ok: true, text: 'έγινε' });
-  assert.equal(texts().at(-1), '✅ έγινε\n💰 $0.0050 (in 5 / out 5 tokens)');
+  await b.handleExtMessage({ type: 'result', id, ok: true, text: 'finished' });
+  assert.equal(texts().at(-1), '✅ finished\n💰 $0.0050 (in 5 / out 5 tokens)');
 });

@@ -13,39 +13,39 @@ import { encodeFrame, FrameDecoder, LineDecoder, MAX_TO_CHROME } from '../native
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('frames: μερικά κομμάτια (byte-byte) και ενωμένα μηνύματα', () => {
-  const a = encodeFrame(JSON.stringify({ type: 'step', text: 'ελληνικά ✓' }));
+test('frames: partial chunks (byte by byte) and joined messages', () => {
+  const a = encodeFrame(JSON.stringify({ type: 'step', text: 'non-ASCII ✓ ü' }));
   const b = encodeFrame(JSON.stringify({ type: 'pong' }));
   const all = Buffer.concat([a, b]);
   const d = new FrameDecoder();
   const out = [];
   for (const byte of all) out.push(...d.push(Buffer.from([byte])));
-  assert.deepEqual(out.map((s) => JSON.parse(s)), [{ type: 'step', text: 'ελληνικά ✓' }, { type: 'pong' }]);
+  assert.deepEqual(out.map((s) => JSON.parse(s)), [{ type: 'step', text: 'non-ASCII ✓ ü' }, { type: 'pong' }]);
   const d2 = new FrameDecoder();
   assert.equal(d2.push(Buffer.concat([all, a.subarray(0, 3)])).length, 2);
   assert.equal(d2.push(a.subarray(3)).length, 1);
 });
 
-test('1 MB όριο προς Chrome: RangeError, όχι κρασάρισμα', () => {
+test('1 MB limit towards Chrome: RangeError, no crash', () => {
   const ok = JSON.stringify({ s: 'x'.repeat(MAX_TO_CHROME - 8) });
   assert.equal(Buffer.byteLength(ok), MAX_TO_CHROME);
   assert.equal(encodeFrame(ok).length, MAX_TO_CHROME + 4);
   assert.throws(() => encodeFrame(JSON.stringify({ s: 'x'.repeat(MAX_TO_CHROME) })), RangeError);
 });
 
-test('frame πάνω από 64 MB από Chrome → RangeError', () => {
+test('frame over 64 MB from Chrome gives RangeError', () => {
   const h = Buffer.alloc(4);
   h.writeUInt32LE(64 * 1024 * 1024 + 1);
   assert.throws(() => new FrameDecoder().push(h), RangeError);
 });
 
-test('LineDecoder: σπασμένες και ενωμένες γραμμές', () => {
+test('LineDecoder: split and joined lines', () => {
   const d = new LineDecoder();
   assert.deepEqual(d.push('{"a":1}\n{"b"'), ['{"a":1}']);
   assert.deepEqual(d.push(':2}\n\n{"c":3}\n'), ['{"b":2}', '{"c":3}']);
 });
 
-test('native-host.mjs end-to-end: stdin frames ↔ Unix socket, μεγάλο μήνυμα δεν το ρίχνει', async () => {
+test('native-host.mjs end-to-end: stdin frames ↔ Unix socket, a huge message does not bring it down', async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ba-nh-'));
   fs.mkdirSync(path.join(base, 'run'), { mode: 0o700 });
   const sockPath = path.join(base, 'run', 'bridge.sock');
@@ -62,25 +62,25 @@ test('native-host.mjs end-to-end: stdin frames ↔ Unix socket, μεγάλο μ�
   child.stdout.on('data', (c) => chromeGot.push(...toChrome.push(c)));
 
   try {
-    // Chrome -> host: δύο frames, σπασμένα σε τυχαία σημεία
-    const bytes = Buffer.concat([encodeFrame('{"type":"hello","version":"1"}'), encodeFrame('{"type":"step","id":"t","text":"γραμμή\\nδύο"}')]);
+    // Chrome -> host: two frames, split at random points
+    const bytes = Buffer.concat([encodeFrame('{"type":"hello","version":"1"}'), encodeFrame('{"type":"step","id":"t","text":"line\\ntwo"}')]);
     child.stdin.write(bytes.subarray(0, 2));
     await wait(20);
     child.stdin.write(bytes.subarray(2, 40));
     await wait(20);
     child.stdin.write(bytes.subarray(40));
     await wait(100);
-    assert.deepEqual(fromHost.map((l) => JSON.parse(l)), [{ type: 'hello', version: '1' }, { type: 'step', id: 't', text: 'γραμμή\nδύο' }]);
+    assert.deepEqual(fromHost.map((l) => JSON.parse(l)), [{ type: 'hello', version: '1' }, { type: 'step', id: 't', text: 'line\ntwo' }]);
 
-    // host -> Chrome: υπερμέγεθες μήνυμα απορρίπτεται, το επόμενο περνά
+    // host -> Chrome: an oversized message is dropped, the next one gets through
     conn.write(JSON.stringify({ type: 'task', text: 'x'.repeat(MAX_TO_CHROME + 10) }) + '\n');
     conn.write('{"type":"ping"}\n');
     await wait(200);
     assert.deepEqual(chromeGot.map((s) => JSON.parse(s)), [{ type: 'ping' }]);
     assert.match(stderr, /dropped message to Chrome/);
-    assert.equal(child.exitCode, null, 'ο host ζει ακόμα');
+    assert.equal(child.exitCode, null, 'the host is still alive');
 
-    // το Chrome κλείνει τη θύρα -> ο host τελειώνει
+    // Chrome closes the port -> the host exits
     const exited = new Promise((r) => child.once('exit', r));
     child.stdin.end();
     assert.equal(await exited, 0);
@@ -90,7 +90,7 @@ test('native-host.mjs end-to-end: stdin frames ↔ Unix socket, μεγάλο μ�
   }
 });
 
-test('native-host χωρίς γέφυρα: βγαίνει με κωδικό 1, χωρίς κρασάρισμα', async () => {
+test('native-host without a bridge: exits with code 1, no crash', async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ba-nh-'));
   const child = spawn(process.execPath, [new URL('../native-host.mjs', import.meta.url).pathname], { env: { ...process.env, CLICKWHISPER_HOME: base } });
   let stderr = '';
