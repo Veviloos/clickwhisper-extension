@@ -387,6 +387,8 @@ async function sendScreenshot(task: Task): Promise<void> {
   try {
     const tab = await chrome.tabs.update(task.tabId, { active: true });
     if (!tab) return;
+    // A task that only answered never left about:blank; Chrome cannot capture that page, and there is nothing to show.
+    if (!/^https?:/.test(tab.url ?? '')) return;
     // Chrome captures what is painted: a moment for the tab switch.
     await new Promise(resolve => setTimeout(resolve, 300));
     const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 60 });
