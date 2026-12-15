@@ -493,6 +493,7 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, code }: {
     // Like Claude: ⌘⇧M opens the permission mode menu.
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); setMenu('modes'); }
+      else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'u') { e.preventDefault(); setMenu(null); fileInput.current?.click(); }
       else if (e.key === 'Escape') setMenu((m) => { if (m) e.stopImmediatePropagation(); return null; });
     };
     addEventListener('keydown', onKey);

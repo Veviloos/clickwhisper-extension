@@ -3,6 +3,10 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.8.1
+
+- Found while testing on a Mac: ⌘U in Code now opens "Add files or photos", as the "+" menu shows.
+
 ## app 0.8.0
 
 Code works like the Code tab of the Claude app:
