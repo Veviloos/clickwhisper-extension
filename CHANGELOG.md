@@ -25,7 +25,7 @@ All notable changes to this project are written down here. The format follows
 - Task results no longer show raw `**` markers; the bridge sends plain text and now drops Markdown bold.
 - The native host no longer exits when the bridge restarts: it keeps Chrome's port open and connects again every 2 s,
   so the extension needs no reload after a bridge update.
-- A bridge task's tabs close when the next task starts, so tab groups no longer pile up; the last one stays to look at.
+- A bridge task's tabs close as soon as it ends (after the final screenshot), so nothing stays open in Chrome.
 - Downloads during a bridge task wait for the owner's Yes before Chrome writes anything (no more file saved before
   the answer), and go to `~/Downloads/clickwhisper`. The bot says where the file is and asks before sending a copy to
   Telegram. Chrome's download folder no longer has to be changed.

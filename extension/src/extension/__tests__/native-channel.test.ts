@@ -150,6 +150,7 @@ describe('native channel', () => {
     // Chrome had already finished it (another extension named it): it is reported now, with its path.
     expect(sent.find(m => m.type === 'file')).toMatchObject({ name: 'notes.txt' });
     expect(onDownload).toBeUndefined(); // the gate is gone with the task
+    expect(removed).toEqual([7]); // the task's tab is closed once it ends
   });
 
   it('a declined download is cancelled before any file is written', async () => {

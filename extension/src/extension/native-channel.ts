@@ -392,12 +392,14 @@ async function finish(manager: RunManager, task: Task, status: string, reason?: 
     outputTokens: task.outputTokens,
   });
   post({ type: 'result', id: task.id, ok, text: text || (ok ? 'Done.' : 'The task did not finish.') });
+  // The final screenshot is taken: the task's tabs close now, nothing stays open in Chrome.
+  await closeLastTask(manager);
   if (current === task) current = null;
 }
 
 /**
- * Closes the previous task's tabs: the agent's ones and the tab the bridge opened, so a finished task stays on screen
- * only until the next one starts. Tabs the user shared into it are only ungrouped.
+ * Closes the last task's tabs: the agent's ones and the tab the bridge opened. Called when a task ends, and again
+ * when the next one starts (for a task whose end was missed). Tabs the user shared into it are only ungrouped.
  */
 async function closeLastTask(manager: RunManager): Promise<void> {
   const last = (await chrome.storage.local.get(LAST_TASK_KEY))[LAST_TASK_KEY] as
