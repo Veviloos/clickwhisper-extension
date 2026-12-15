@@ -1,0 +1,143 @@
+/* Clickwhisper for Android: the Claude app's layout for phones, in Clickwhisper's colours (mobile/Shell.tsx). */
+.m-app {
+  --m-top: #08090A; --m-sheet: var(--side); --m-round: var(--elev2);
+  position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--m-top);
+  padding-top: env(safe-area-inset-top); font-size: 16px; user-select: none;
+}
+[data-theme='light'] .m-app { --m-top: #DDD8CD; --m-sheet: var(--elev); --m-round: var(--elev2); }
+.android body { padding: 0; }
+
+/* Top bar: round buttons, a title or the model in the middle */
+.m-top { display: flex; align-items: center; gap: 8px; padding: 10px 14px; min-height: 66px; flex: none; }
+.m-top > :nth-child(2) { flex: 1; min-width: 0; display: flex; justify-content: center; }
+.m-top-right { display: flex; gap: 6px; }
+.m-round { width: 46px; height: 46px; border-radius: 50%; background: var(--m-round); display: grid; place-items: center; flex: none; }
+.m-round.on { background: var(--accent); color: #111214; }
+.m-round.accent { background: var(--text); color: var(--bg); }
+.m-title { font-weight: 600; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-content: flex-start !important; }
+.m-chat-title { flex-direction: column; align-items: flex-start !important; justify-content: center; gap: 0; }
+.m-crumb { display: flex; align-items: center; gap: 6px; max-width: 100%; }
+.m-crumb b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-sep { color: var(--muted); }
+.m-model .picker-btn { font-size: 15px; padding: 6px 10px; border-radius: 20px; }
+.m-chat-title .m-model .picker-btn { font-size: 12.5px; padding: 0; color: var(--muted); }
+.m-h1 { font-size: 34px; font-weight: 700; margin: 6px 22px 16px; letter-spacing: -0.5px; }
+
+/* The content sheet with its big rounded top corners */
+.m-sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--m-sheet); border-radius: 30px 30px 0 0; overflow: hidden; position: relative; }
+.m-list { overflow-y: auto; padding: 18px 18px 110px; display: block; }
+.m-sheet-body > .scroll { flex: 1; }
+.m-thread .thread { padding: 18px 16px 8px; max-width: none; }
+.m-thread .composer-wrap { padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+.m-home { justify-content: space-between; }
+.m-greet { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 0 28px; color: var(--text); }
+.m-greet h1 { font-size: 28px; font-weight: 600; margin: 0; }
+.m-greet p { color: var(--muted); margin: 0; }
+.m-greet .dot, .m-greet svg { color: var(--accent); }
+.m-note { color: var(--muted); font-size: 14px; text-align: center; padding: 8px 18px; margin: 0; }
+.m-bottom { padding: 8px 12px 12px; flex: none; }
+.with-tabs .m-bottom { padding-bottom: 6px; }
+.m-app:not(.with-tabs) .m-bottom { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+.m-list + .m-bottom, .m-list ~ .m-bottom { position: absolute; left: 0; right: 0; bottom: 84px; background: linear-gradient(transparent, var(--m-sheet) 30%); }
+
+/* Composer: a pill with "+", the text and send */
+.m-compose-wrap { position: relative; }
+.m-composer { display: flex; align-items: flex-end; gap: 8px; background: var(--m-top); border: 1px solid var(--border); border-radius: 30px; padding: 7px; }
+[data-theme='light'] .m-composer { background: var(--elev2); }
+.m-composer textarea { flex: 1; border: 0; outline: 0; background: none; resize: none; font-size: 17px; line-height: 1.35; padding: 10px 4px; max-height: 160px; user-select: text; }
+.m-composer.fake { width: 100%; align-items: center; text-align: left; }
+.m-ph { color: var(--muted); font-size: 17px; flex: 1; }
+.m-plus, .m-send { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--m-round); }
+.m-send { background: var(--accent); color: #111214; }
+.m-send:disabled { background: var(--m-round); color: var(--muted); opacity: 1; }
+.m-atts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px 8px; }
+.m-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 16px; background: var(--m-round); font-size: 14px; }
+.m-pop { left: 8px; right: auto; bottom: calc(100% + 8px); top: auto; min-width: 250px; border-radius: 26px; padding: 8px; font-size: 17px; }
+.m-pop .menu-item { padding: 14px 14px; }
+.m-pop .mi { gap: 16px; }
+.m-pop .mi small { display: block; color: var(--muted); font-size: 13px; }
+
+/* Bottom tabs */
+.m-tabs { display: flex; justify-content: space-around; align-items: center; padding: 8px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--m-sheet); flex: none; }
+.m-tabs button { width: 78px; height: 52px; border-radius: 26px; display: grid; place-items: center; color: var(--muted); }
+.m-tabs button.on { background: var(--m-round); color: var(--text); }
+
+/* Lists */
+.m-section { color: var(--muted); font-size: 15px; margin: 18px 6px 10px; }
+.m-section:first-child { margin-top: 4px; }
+.m-row { display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px 8px; text-align: left; font-size: 18px; border-radius: 14px; }
+.m-row:active { background: var(--m-round); }
+.m-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.m-row-main b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-row-main small { color: var(--muted); font-size: 14px; }
+.m-when { color: var(--muted); font-size: 15px; white-space: nowrap; }
+.m-pin { color: var(--muted); padding: 6px; }
+.m-pin.on { color: var(--accent); }
+.m-empty-box { background: var(--m-round); border-radius: 20px; padding: 32px 24px; text-align: center; color: var(--muted); }
+.m-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 60px 30px; color: var(--muted); }
+.m-empty b { color: var(--text); font-size: 18px; }
+.m-empty svg, .m-empty .dot { color: var(--accent); }
+.m-fab { position: absolute; right: 18px; bottom: 100px; display: flex; align-items: center; gap: 8px; padding: 16px 22px; border-radius: 30px; background: var(--text); color: var(--bg); font-weight: 600; font-size: 16px; box-shadow: 0 6px 20px var(--shadow); }
+
+/* Artifact cards */
+.m-card { display: block; width: 100%; background: var(--m-round); border-radius: 26px; padding: 12px; margin-bottom: 14px; text-align: left; }
+.m-card-preview { display: block; height: 190px; border-radius: 18px; overflow: hidden; background: #fff; position: relative; pointer-events: none; }
+.m-card-preview iframe { border: 0; width: 300%; height: 300%; transform: scale(0.3333); transform-origin: 0 0; }
+.m-card-preview pre { margin: 0; padding: 14px; font-size: 11px; color: #222; white-space: pre-wrap; }
+.m-card-foot { display: flex; flex-direction: column; padding: 12px 6px 2px; gap: 2px; }
+.m-card-foot b { font-size: 18px; font-weight: 500; }
+.m-card-foot small { color: var(--muted); }
+
+/* Drawer */
+.m-drawer-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 30; }
+.m-drawer { position: fixed; top: 0; bottom: 0; left: 0; width: 86vw; max-width: 380px; background: var(--m-top); z-index: 31; display: flex; flex-direction: column;
+  padding: calc(14px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom)); border-radius: 0 26px 26px 0; }
+.m-brand { padding: 8px 10px 10px; }
+.m-brand img { height: 34px; display: block; }
+.m-drawer-list { flex: 1; overflow-y: auto; }
+.m-drow { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 13px 10px; border-radius: 14px; font-size: 17px; text-align: left; }
+.m-drow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-drow svg { color: var(--muted); flex: none; }
+.m-drow.on, .m-drow:active { background: var(--m-round); }
+.m-more { color: var(--muted); padding: 10px; font-size: 15px; }
+.m-drawer-foot { display: flex; gap: 8px; align-items: center; padding-top: 10px; }
+.m-search { flex: 1; min-width: 0; height: 46px; border-radius: 23px; border: 0; outline: 0; background: var(--m-round); padding: 0 18px; font-size: 16px; user-select: text; }
+
+/* Sheets from the bottom */
+.m-sheet-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 40; }
+.m-sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 88vh; z-index: 41; background: var(--m-sheet); border-radius: 30px 30px 0 0;
+  display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); animation: m-up 0.18s ease-out; }
+@keyframes m-up { from { transform: translateY(40px); opacity: 0.6; } }
+.m-handle { width: 40px; height: 5px; border-radius: 3px; background: var(--border); margin: 10px auto 0; }
+.m-sheet header { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; padding: 10px 14px; }
+.m-sheet header b { text-align: center; font-size: 18px; font-weight: 600; }
+.m-x { width: 44px; height: 44px; display: grid; place-items: center; }
+.m-sheet-scroll { overflow-y: auto; padding: 6px 14px 18px; }
+.m-group { background: var(--m-round); border-radius: 22px; overflow: hidden; margin-bottom: 14px; }
+.m-group > * + * { border-top: 2px solid var(--m-sheet); }
+.m-srow { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; text-align: left; font-size: 17px; }
+.m-sicon { width: 46px; height: 46px; border-radius: 50%; background: var(--m-sheet); display: grid; place-items: center; flex: none; }
+.m-status { display: flex; align-items: center; gap: 8px; }
+.m-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+.m-dot.on { background: #2DBE60; }
+.m-toggle { width: 54px; height: 32px; border-radius: 16px; background: var(--border); position: relative; flex: none; }
+.m-toggle span { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.m-toggle.on { background: var(--accent); }
+.m-toggle.on span { left: 26px; }
+
+/* The model menu becomes a sheet from the bottom on the phone */
+.m-app .model-menu { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; border-radius: 30px 30px 0 0; padding: 14px 14px calc(18px + env(safe-area-inset-bottom));
+  font-size: 17px; z-index: 41; max-height: 85vh; background: var(--m-sheet); }
+.m-app .model-menu .menu-item { padding: 15px 14px; }
+.m-app .model-menu .menu-item small { font-size: 14px; }
+.m-app .picker .backdrop { background: rgba(0, 0, 0, 0.55); z-index: 40; }
+
+/* An artifact fills the screen */
+.m-panel { position: fixed; inset: 0; z-index: 35; background: var(--bg); padding-top: env(safe-area-inset-top); display: flex; }
+.m-panel .artifact-panel { width: 100%; border: 0; }
+
+/* Settings devices list (Mac and phone) */
+.sync-devices { max-width: 460px; }
+.modal .m-group { background: var(--elev2); }
+.modal .m-sicon { background: var(--elev); }
+.m-pop .mi b { font-weight: inherit; }

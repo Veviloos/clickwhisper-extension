@@ -3,8 +3,10 @@
  * Synced: each chat and project (newest wins), settings, memory, provider addresses and API keys (encrypted end to end).
  */
 import { BrowserWindow, ipcMain } from 'electron';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { checkUrl, deriveKeys, fromB64u, mergeLists, newSyncKey, pairingText, SyncClient, toB64u, type Rec, type SyncState } from './sync-core';
+import os from 'node:os';
+import { checkUrl, deriveKeys, fromB64u, HEARTBEAT, mergeLists, newSyncKey, pairingText, SyncClient, toB64u, type Device, type Rec, type SyncState } from './sync-core';
 
 type Deps = {
   file(name: string): string;
@@ -17,7 +19,7 @@ type Deps = {
   secretsAvailable(): boolean;
 };
 
-type Saved = { url: string } & SyncState;
+type Saved = { url: string; deviceId?: string } & SyncState;
 const LISTS = ['chats', 'projects'] as const;
 type List = (typeof LISTS)[number];
 const PREFIX: Record<List, string> = { chats: 'chat:', projects: 'project:' };
@@ -30,6 +32,11 @@ let saved: Saved | null = null;
 let raw: Uint8Array<ArrayBuffer> | null = null;
 let status: { ok: boolean; error?: string } = { ok: true };
 let timer: NodeJS.Timeout | undefined;
+let beat = 0, beatTimer: NodeJS.Timeout | undefined;
+/** The other devices (and this one) as last heard of. */
+const devices = new Map<string, Device>();
+/** The Mac's own name, like "MacBook Pro – Sam" (System Settings → General → About). */
+const macName = () => { try { return execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: 2000 }).trim(); } catch { return os.hostname(); } };
 /** Changes from the phone that the window has not saved back yet: kept when its older list arrives (see mergeList). */
 const pending: Record<List, Map<string, { t: number; deleted: boolean }>> = { chats: new Map(), projects: new Map() };
 
@@ -56,6 +63,11 @@ function records(keep: string[] = []): Rec[] {
   }
   for (const s of SINGLES) if (data[s] !== undefined) out.push({ k: s, v: data[s], t: 0 });
   if (d.secretsAvailable()) out.push({ k: 'keys', v: d.readKeys(), t: 0 });
+  if (saved?.deviceId && beat) {
+    const me: Device = { id: saved.deviceId, name: macName(), platform: 'mac', seen: beat };
+    devices.set(me.id, me);
+    out.push({ k: 'device:' + me.id, v: me, t: beat });
+  }
   return out;
 }
 
@@ -90,6 +102,7 @@ async function apply(recs: Rec[]) {
     if (r) { patch[s] = r.v ?? undefined; win[s] = r.v; }
   }
   if (Object.keys(patch).length) d.writeData(patch);
+  for (const r of recs) if (r.k.startsWith('device:') && r.v && typeof r.v === 'object') { devices.set(r.k.slice(7), r.v as Device); win.devices = [...devices.values()]; }
   const k = recs.find((x) => x.k === 'keys');
   if (k && k.v && typeof k.v === 'object' && d.secretsAvailable()) { d.writeKeys(k.v as Record<string, string>); win.keys = true; }
   broadcast('sync:changed', win);
@@ -108,6 +121,11 @@ async function begin() {
     saveState: writeState, apply, onStatus: setStatus,
   });
   client.start();
+  // Presence: "I'm here" about once a minute, so the phone can show the Mac as connected.
+  clearInterval(beatTimer);
+  const tick = () => { beat = Date.now(); changed(); };
+  tick();
+  beatTimer = setInterval(tick, HEARTBEAT);
 }
 
 export async function initSync(deps: Deps) {
@@ -115,6 +133,7 @@ export async function initSync(deps: Deps) {
   try {
     if (!fs.existsSync(d.file('sync.json')) || !fs.existsSync(d.file('sync.bin'))) return;
     saved = JSON.parse(fs.readFileSync(d.file('sync.json'), 'utf8'));
+    saved!.deviceId ??= crypto.randomUUID();
     raw = fromB64u(d.decrypt(fs.readFileSync(d.file('sync.bin'))).text);
     await begin();
     changed();
@@ -134,7 +153,7 @@ ipcMain.handle('sync:connect', async (_e, url: unknown) => {
   const c = new SyncClient({ url: u, keys: await deriveKeys(key), state: { seq: 0, known: {} }, saveState: () => {}, apply: () => {} });
   await c.pair(); // throws on a wrong address or a server another device already took
   client?.stop();
-  saved = { url: u, seq: 0, known: {} };
+  saved = { url: u, seq: 0, known: {}, deviceId: crypto.randomUUID() };
   raw = key;
   fs.writeFileSync(d.file('sync.bin'), d.encrypt(toB64u(key)), { mode: 0o600 });
   writeState();
@@ -145,10 +164,11 @@ ipcMain.handle('sync:connect', async (_e, url: unknown) => {
   setStatus({ ok: true });
   return publicStatus();
 });
+ipcMain.handle('sync:devices', () => ({ me: saved?.deviceId ?? null, list: [...devices.values()] }));
 ipcMain.handle('sync:code', () => (saved && raw ? pairingText(saved.url, raw) : null));
 /** Stops syncing. The key stays (encrypted), so connecting again reaches the same server and data. */
 ipcMain.handle('sync:disconnect', () => {
-  client?.stop(); client = null; saved = null;
+  client?.stop(); client = null; saved = null; clearInterval(beatTimer); beat = 0;
   fs.rmSync(d.file('sync.json'), { force: true });
   setStatus({ ok: true });
 });

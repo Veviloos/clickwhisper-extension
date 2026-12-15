@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { t } from './i18n';
 import { confirmIt } from './ui';
+import { DeviceRows } from './mobile/Shell';
+import type { SyncInfo } from './App';
 
 type Status = { on: boolean; url: string; ok: boolean; error?: string };
 
@@ -28,6 +30,14 @@ export function SyncTab() {
   const [error, setError] = useState('');
   const [code, setCode] = useState<string | null>(null);
   const [show, setShow] = useState(false);
+  const [devs, setDevs] = useState<{ me: string | null; list: SyncInfo['devices'] }>({ me: null, list: [] });
+  useEffect(() => {
+    const load = () => window.api.invoke('sync:devices').then((d) => setDevs({ me: d?.me ?? null, list: d?.list ?? [] }), () => {});
+    load();
+    const tick = setInterval(load, 15_000);
+    const off = window.api.onSync((ch, p) => { if (ch === 'sync:status' || p?.devices) load(); });
+    return () => { clearInterval(tick); off(); };
+  }, []);
 
   const refresh = () => window.api.invoke('sync:status').then((s) => {
     setSt(s as Status);
@@ -75,6 +85,8 @@ export function SyncTab() {
         </>
       ) : (
         <>
+          <h3>{t('Devices')}</h3>
+          <div className="m-group sync-devices"><DeviceRows sync={{ on: st.on, ok: st.ok, error: st.error, me: devs.me, devices: devs.list }} /></div>
           <p><b>{st.ok ? t('Synced with {name}', { name: st.url }) : t('Not syncing right now')}</b>{!st.ok && st.error && <><br /><span className="problem">{t(st.error)}</span></>}</p>
           {!android && <>
           <h3>{t('Add your phone')}</h3>

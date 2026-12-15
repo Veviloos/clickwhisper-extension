@@ -103,6 +103,12 @@ export function mergeLists<T extends { id: string; updatedAt?: number }>(incomin
   return out;
 }
 
+/** A device's presence: each device sends its own `device:<id>` record about once a minute while the app is open. */
+export type Device = { id: string; name: string; platform: 'mac' | 'android'; seen: number };
+export const HEARTBEAT = 60_000;
+/** Seen within the last ~2.5 heartbeats: open and syncing right now. */
+export const online = (d: Device, now = Date.now()) => now - d.seen < HEARTBEAT * 2.5;
+
 type Opts = {
   url: string;
   keys: Keys;

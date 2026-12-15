@@ -32,6 +32,15 @@ export const I = {
   laptop: 'M5 6h14v9H5zM3 18h18',
   note: 'M5 4h14v11l-5 5H5zM14 20v-5h5',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  menu: 'M5 9h14M5 15h9',
+  ghost: 'M6 20V11a6 6 0 0 1 12 0v9l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5zM9.5 12h.01M14.5 12h.01',
+  camera: 'M4 8h4l2-2h4l2 2h4v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01',
+  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1',
+  back: 'M15 5l-7 7 7 7',
+  stack: 'M7 4h10M5 7h14M5 10h14v10H5z',
+  cards: 'M8 4h11v13H8zM5 7v13h11',
+  stop: 'M8 8h8v8H8z',
 };
 
 export const Icon = ({ d, size = 16 }: { d: string; size?: number }) => (

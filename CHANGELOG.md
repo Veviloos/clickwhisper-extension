@@ -3,6 +3,14 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.12.0
+
+- Android: laid out like the Claude app for Android. Tabs at the bottom (Chats, Projects, Code, Artifacts), a drawer with pinned and recent chats (settings, search, new chat at its foot), a pill-shaped message box with "+" (camera, photos, files, project, More), the model as a sheet from the bottom, round buttons at the top, Android's back button.
+- Android: incognito chats (the ghost button): not saved, not synced, no memory.
+- Android "More" sheet: permission mode, devices, web search on/off, memory on/off. Chat header: devices, the chat's artifacts, new chat, ⋯.
+- Devices: each app says "I'm here" about once a minute through Sync, so the phone shows the Mac (by its own name) as "Connected · synced" or "Last seen …", and the Mac shows the phone. Settings → Sync lists them on both.
+- Web search can be turned off; the Mac app takes the same switch.
+
 ## app 0.11.0 — Clickwhisper for Android
 
 - New: the Android app (`npm run android`, Capacitor). The same window as on the Mac, made for a phone: the sidebar is a drawer, Settings fill the screen.

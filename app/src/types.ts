@@ -28,13 +28,17 @@ export type ToolEvent = {
 };
 /** model is "provider:modelId", e.g. "openai:gpt-5" or "demo:sample". */
 /** folder: the folder this chat works in (Code), chosen by the person. */
-export type Chat = { id: string; title: string; model: string; createdAt: number; updatedAt: number; messages: Msg[]; projectId?: string; folder?: string; mode?: Mode; pinned?: boolean };
-export type Project = { id: string; name: string; instructions: string; files: { name: string; text: string }[]; createdAt: number; updatedAt: number };
+export type Chat = { id: string; title: string; model: string; createdAt: number; updatedAt: number; messages: Msg[]; projectId?: string; folder?: string; mode?: Mode; pinned?: boolean;
+  /** Incognito (the phone's ghost button): not saved, not synced, no memory. */
+  incognito?: boolean };
+export type Project = { id: string; name: string; instructions: string; files: { name: string; text: string }[]; createdAt: number; updatedAt: number; pinned?: boolean };
 export type Theme = 'system' | 'light' | 'dark';
 /** allowBypass: "Bypass permissions" may be chosen in Code (Settings → Code). trustedFolders: folders trusted for Code; folderModes: the mode last picked per folder. */
 export type Settings = { name: string; theme: Theme; defaultModel: string; language: 'en' | 'el'; allowBypass?: boolean; trustedFolders?: string[]; folderModes?: Record<string, Mode>;
   /** Anthropic effort (low, medium, high); unset = the model's default. chatMode: the Chat permission mode new chats start in. */
-  effort?: string; chatMode?: Mode };
+  effort?: string; chatMode?: Mode;
+  /** Anthropic's web search in chats (on unless turned off under + → More). */
+  search?: boolean };
 export type Model = { provider: string; id: string; name: string };
 export type Provider = { id: string; name: string; base: string; needsKey: boolean; needsUrl: boolean; url: string; hasKey: boolean; configured: boolean };
 export type ChatEvent = { text?: string; done?: boolean; stopped?: boolean; error?: string; tool?: ToolEvent; cite?: Source[]; artifact?: Artifact; todos?: Todo[]; mode?: Mode };
@@ -49,7 +53,7 @@ declare global {
       providers(): Promise<Provider[]>;
       setProvider(id: string, patch: { key?: string | null; url?: string | null }): Promise<void>;
       models(): Promise<{ models: Model[]; errors: Record<string, string> }>;
-      start(reqId: string, req: { model: string; system: string; chatId: string; folder?: string; mode?: Mode; effort?: string; turns: { role: Msg['role']; content: string; attachments?: Attachment[] }[] }): Promise<void>;
+      start(reqId: string, req: { model: string; system: string; chatId: string; folder?: string; mode?: Mode; effort?: string; search?: boolean; memory?: boolean; hint?: string; turns: { role: Msg['role']; content: string; attachments?: Attachment[] }[] }): Promise<void>;
       stop(reqId: string): Promise<void>;
       answer(tok: string, answer: 'once' | 'always' | 'deny'): Promise<void>;
       invoke(channel: string, ...args: unknown[]): Promise<any>;

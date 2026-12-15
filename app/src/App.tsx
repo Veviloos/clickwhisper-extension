@@ -6,6 +6,7 @@ import { addArtifact, addCite, applyTool, historyText, label, newest, segments, 
 import { ArtifactPanel } from './Artifacts';
 import { ProjectPage, ProjectsList, systemFor } from './Projects';
 import { PluginsPage } from './Skills';
+import { MobileShell } from './mobile/Shell';
 import { modelKey, SettingsModal, type Tab } from './Settings';
 import type { Artifact, Attachment, Chat, Mode, Model, Msg, Project, Provider, Settings, Todo, ToolRun } from './types';
 import { ago, AttachmentChip, Icon, I, Mark, confirmIt } from './ui';
@@ -18,7 +19,22 @@ const DEFAULTS: Settings = { name: 'You', theme: 'system', defaultModel: 'demo:s
 type View = 'chat' | 'history' | 'projects' | 'project' | 'plugins' | 'library';
 /** Like the Claude app: Chat and Code, switched at the top of the sidebar. Code chats are the ones with a folder. */
 type Surface = 'chat' | 'code';
-type Picker = { value: string; onChange(v: string): void; models: Model[]; errors: Record<string, string>; names: Record<string, string>; onManage(): void; effort?: string; onEffort(e?: string): void };
+/** Everything the phone's layout (mobile/Shell.tsx) needs from the app. */
+export type MobileModel = {
+  chats: Chat[]; projects: Project[]; current: Chat | null; project: Project | null; view: View; setView(v: View): void;
+  name: string; names: Record<string, string>; models: Model[]; anyProvider: boolean; dark: boolean;
+  newChat(): void; openChat(id: string): void; openProject(id: string): void; newProject(): void; deleteChat(id: string): void;
+  pinChat(id: string): void; renameChat(id: string, title: string): void; updateProject(id: string, patch: Partial<Project>): void;
+  deleteProject(id: string): void; pinProject(id: string): void;
+  send(text: string, a: Attachment[], inProject?: string, hint?: string): void; stop(): void; retry(): void; streaming: boolean;
+  picker: Picker; artifacts: { a: Artifact; chat: Chat; at: number }[]; panel: Artifact | null; setPanel(a: Artifact | null): void;
+  openSettings(tab?: Tab): void; settingsOpen: boolean; closeSettings(): void;
+  draftProject?: string; setDraftProject(id?: string): void; incognito: boolean; setIncognito(v: boolean): void;
+  chatMode: Mode; setChatMode(m: Mode): void; searchOn: boolean; setSearchOn(v: boolean): void; syncOn: boolean; sync: SyncInfo;
+};
+/** Sync as the window shows it: on, working (ok) or the error, this device's id and every device heard of. */
+export type SyncInfo = { on: boolean; ok: boolean; error?: string; me: string | null; devices: { id: string; name: string; platform: 'mac' | 'android'; seen: number }[] };
+export type Picker = { value: string; onChange(v: string): void; models: Model[]; errors: Record<string, string>; names: Record<string, string>; onManage(): void; effort?: string; onEffort(e?: string): void };
 
 function useSystemDark() {
   const mq = useMemo(() => matchMedia('(prefers-color-scheme: dark)'), []);
@@ -60,6 +76,19 @@ export default function App() {
   const [draftFolder, setDraftFolder] = useState<string | undefined>(undefined);
   const [draftMode, setDraftMode] = useState<Mode>('auto');
   const [draftProject, setDraftProject] = useState<string | undefined>(undefined);
+  const [incognito, setIncognito] = useState(false);
+  const [sync, setSync] = useState<SyncInfo>({ on: false, ok: true, me: null, devices: [] });
+  useEffect(() => {
+    const devs = () => window.api.invoke('sync:devices').then((d) => setSync((s) => ({ ...s, me: d?.me ?? null, devices: d?.list ?? [] })), () => {});
+    window.api.invoke('sync:status').then((x) => setSync((s) => ({ ...s, on: !!x?.on, ok: x?.ok !== false, error: x?.error })), () => {});
+    devs();
+    const tick = setInterval(() => setSync((s) => ({ ...s })), 30_000); // "connected" turns into "last seen" as time passes
+    const off = window.api.onSync((ch, p) => {
+      if (ch === 'sync:status') { setSync((s) => ({ ...s, on: !!p?.on, ok: p?.ok !== false, error: p?.error })); devs(); }
+      else if (p?.devices) devs();
+    });
+    return () => { off(); clearInterval(tick); };
+  }, []);
   const [surface, setSurface] = useState<Surface>('chat');
   const [trustAsk, setTrustAsk] = useState<string | null>(null);
   const [instrFor, setInstrFor] = useState<string | null>(null);
@@ -100,7 +129,9 @@ export default function App() {
     if (p.settings) setSettings((s) => ({ ...DEFAULTS, ...p.settings }));
     if (p.keys || p.providerUrls) { window.api.providers().then(setProviders); refreshModels(); }
   }), []);
-  useSaved('chats', chats, ready);
+  // Incognito chats live only in the window: never saved, so never synced.
+  const kept = useMemo(() => chats.filter((c) => !c.incognito), [chats]);
+  useSaved('chats', kept, ready);
   useSaved('projects', projects, ready);
   useSaved('settings', settings, ready);
 
@@ -146,7 +177,7 @@ export default function App() {
   const picker: Picker = { value: model, onChange: setModel, models, errors: anyProvider ? modelList?.errors ?? {} : {}, names, onManage: () => openSettings('providers'),
     effort: settings.effort, onEffort: (e) => setSettings((s) => ({ ...s, effort: e })) };
 
-  const newChat = () => { setCurrentId(null); setView('chat'); setDraftModel(null); setDraftFolder(undefined); setDraftMode('auto'); setDraftProject(undefined); setPanel(null); };
+  const newChat = () => { setCurrentId(null); setView('chat'); setDraftModel(null); setDraftFolder(undefined); setDraftMode('auto'); setDraftProject(undefined); setIncognito(false); setPanel(null); };
   const openChat = (id: string) => {
     const c = chats.find((x) => x.id === id);
     if (c) setSurface(c.folder ? 'code' : 'chat');
@@ -179,15 +210,16 @@ export default function App() {
     setView('projects');
   };
 
-  function send(text: string, attachments: Attachment[], inProject?: string) {
+  function send(text: string, attachments: Attachment[], inProject?: string, hint?: string) {
     if (streamRef.current) return;
     const now = Date.now();
     const inP = inProject ?? (surface === 'chat' ? draftProject : undefined);
     const base: Chat = (!inProject && inChat ? current : null)
       ?? { id: crypto.randomUUID(), title: titleFrom(text || attachments[0]?.name || ''), model, createdAt: now, updatedAt: now, messages: [], projectId: inP,
+        ...(incognito && !inProject ? { incognito: true } : {}),
         ...(surface === 'code' && draftFolder ? { folder: draftFolder, mode: draftMode } : { mode: chatDefault }) };
     const user: Msg = { role: 'user', text, at: now, ...(attachments.length ? { attachments } : {}) };
-    run({ ...base, model: pick(base.model), updatedAt: now, messages: [...base.messages, user, { role: 'assistant', text: '', at: now, streaming: true }] });
+    run({ ...base, model: pick(base.model), updatedAt: now, messages: [...base.messages, user, { role: 'assistant', text: '', at: now, streaming: true }] }, hint);
   }
   /** Like the Claude app's retry: the last reply is asked for again. */
   function retry() {
@@ -198,7 +230,7 @@ export default function App() {
     run({ ...current, model: pick(current.model), updatedAt: now, messages: [...current.messages.slice(0, i + 1), { role: 'assistant', text: '', at: now, streaming: true }] });
   }
   /** Shows the chat with its new reply on the way and starts that reply. */
-  function run(chat: Chat) {
+  function run(chat: Chat, hint?: string) {
     setChats((cs) => [chat, ...cs.filter((c) => c.id !== chat.id)]);
     setCurrentId(chat.id);
     setView('chat');
@@ -209,7 +241,8 @@ export default function App() {
       .filter((m) => m.error !== true && (m.text || m.attachments?.length))
       .map((m) => ({ role: m.role, content: m.role === 'assistant' ? historyText(m) : m.text, ...(m.attachments ? { attachments: m.attachments } : {}) }));
     window.api.start(s.reqId, { model: chat.model, system: systemFor(projects.find((p) => p.id === chat.projectId)), chatId: chat.id, folder: chat.folder,
-      mode: chat.mode ?? (chat.folder ? 'ask' : chatDefault), effort: chat.model.startsWith('anthropic:') ? settings.effort : undefined, turns });
+      mode: chat.mode ?? (chat.folder ? 'ask' : chatDefault), effort: chat.model.startsWith('anthropic:') ? settings.effort : undefined,
+      search: settings.search !== false, memory: !chat.incognito, hint, turns });
   }
 
   useEffect(() => {
@@ -276,6 +309,31 @@ export default function App() {
     .sort((x, y) => y.at - x.at);
   const openArtifact = (chatId: string, a: Artifact) => { openChat(chatId); setPanel(a); };
   const shown = chats.filter((c) => !!c.folder === (surface === 'code'));
+
+  if (android) {
+    const m: MobileModel = {
+      chats, projects, current, project, view, setView, name: settings.name === 'You' ? t('You') : settings.name, names, models, anyProvider, dark,
+      newChat, openChat, openProject, newProject, deleteChat, pinChat, renameChat, updateProject, deleteProject,
+      pinProject: (id) => setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, pinned: !p.pinned } : p))),
+      send, stop, retry, streaming: !!streaming, picker, artifacts, panel, setPanel,
+      openSettings, settingsOpen: !!settingsTab, closeSettings: () => setSettingsTab(null),
+      draftProject, setDraftProject, incognito, setIncognito,
+      chatMode, setChatMode, searchOn: settings.search !== false, setSearchOn: (v) => setSettings((s) => ({ ...s, search: v })),
+      syncOn: sync.on, sync,
+    };
+    return (
+      <>
+        <MobileShell m={m} />
+        {settingsTab && (
+          <SettingsModal tab={settingsTab} settings={settings} setSettings={setSettings}
+            providers={providers} models={anyProvider ? modelList?.models ?? [] : [DEMO]} modelErrors={modelList?.errors ?? {}}
+            onSetProvider={async (id, patch) => { await window.api.setProvider(id, patch); setProviders(await window.api.providers()); await refreshModels(); }}
+            chatCount={chats.length} projectCount={projects.length} onClose={() => setSettingsTab(null)}
+            onClearAll={() => { stop(); setChats([]); setCurrentId(null); }} />
+        )}
+      </>
+    );
+  }
 
   let body;
   if (view === 'history') body = <History chats={shown} names={names} models={models} onOpen={openChat} onNew={newChat} onDelete={deleteChat} />;
@@ -428,7 +486,7 @@ function Library({ items, onOpen }: { items: { a: Artifact; chat: Chat; at: numb
 
 const ARTIFACT_KIND = { html: 'Page', markdown: 'Document', svg: 'Picture', code: 'Code', mermaid: 'Diagram' } as const;
 
-function greeting() {
+export function greeting() {
   const h = new Date().getHours();
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
@@ -485,7 +543,7 @@ function Sidebar(p: {
 }
 
 /** A chat's actions, like the Claude app's "···": pin, rename, delete. */
-function ChatMenu({ chat, onPin, onRename, onDelete, className = '' }: { chat: Chat; onPin(): void; onRename(): void; onDelete(): void; className?: string }) {
+export function ChatMenu({ chat, onPin, onRename, onDelete, className = '' }: { chat: Chat; onPin(): void; onRename(): void; onDelete(): void; className?: string }) {
   const [open, setOpen] = useState(false);
   useEscape(open, () => setOpen(false));
   const act = (f: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); setOpen(false); f(); };
@@ -531,7 +589,7 @@ function ChatRow({ chat, active, editing, onEdit, onOpen, onRename, onDelete, on
 }
 
 /** Esc closes an open menu, like in the Claude app (and does not also stop the reply). */
-function useEscape(open: boolean, close: () => void) {
+export function useEscape(open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
@@ -550,7 +608,7 @@ const EFFORTS: [string, string][] = [['low', 'Low'], ['medium', 'Medium'], ['hig
 const defaultEffort = (key: string) => (/(opus|haiku)-5-5/.test(key) ? 'medium' : 'high');
 const effortName = (e: string) => t(EFFORTS.find(([x]) => x === e)?.[1] ?? 'High');
 
-function ModelPicker({ value, onChange, models, errors, names, onManage, effort, onEffort }: Picker) {
+export function ModelPicker({ value, onChange, models, errors, names, onManage, effort, onEffort }: Picker) {
   const [view, setView] = useState<null | 'main' | 'effort' | 'all'>(null);
   const [q, setQ] = useState('');
   const current = models.find((m) => modelKey(m) === value);
@@ -901,7 +959,7 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, code, chat }
   );
 }
 
-function Thread({ chat, composer, hint, onOpen, onRetry }: { chat: Chat; composer: React.ReactNode; hint: boolean; onOpen(a: Artifact): void; onRetry(): void }) {
+export function Thread({ chat, composer, hint, onOpen, onRetry }: { chat: Chat; composer: React.ReactNode; hint: boolean; onOpen(a: Artifact): void; onRetry(): void }) {
   const scroll = useRef<HTMLDivElement>(null);
   const last = chat.messages[chat.messages.length - 1];
   const stick = useRef(true);
@@ -1071,7 +1129,7 @@ function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a
   );
 }
 
-function History({ chats, names, models, onOpen, onNew, onDelete }: { chats: Chat[]; names: Record<string, string>; models: Model[]; onOpen(id: string): void; onNew(): void; onDelete(id: string): void }) {
+export function History({ chats, names, models, onOpen, onNew, onDelete }: { chats: Chat[]; names: Record<string, string>; models: Model[]; onOpen(id: string): void; onNew(): void; onDelete(id: string): void }) {
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
   const list = [...chats]

@@ -11,7 +11,7 @@ import {
   type Conn, type Model, type ProviderId, type ToolCall, type ToolOut, type Turn,
 } from '../../electron/providers';
 import {
-  checkUrl, deriveKeys, fromB64u, mergeLists, pairingText, parsePairing, SyncClient, toB64u, type Rec, type SyncState,
+  checkUrl, deriveKeys, fromB64u, HEARTBEAT, mergeLists, pairingText, parsePairing, SyncClient, toB64u, type Device, type Rec, type SyncState,
 } from '../../electron/sync-core';
 import pkg from '../../package.json';
 
@@ -164,12 +164,14 @@ const MAX_ROUNDS = 30;
 const streams = new Map<string, AbortController>();
 
 /** The same loop as converse() in the Mac's main.ts, with the phone's tools (no folders, agents or permission cards). */
-async function converse(c: Conn, model: string, baseSystem: string, turns: Turn[], effort: string | undefined, send: (ev: object) => void, signal: AbortSignal, reqId: string) {
-  let search = c.id === 'anthropic', noTools = false, eff = effort;
+async function converse(c: Conn, model: string, baseSystem: string, turns: Turn[], effort: string | undefined, send: (ev: object) => void, signal: AbortSignal, reqId: string,
+  o: { search: boolean; memory: boolean; hint?: string }) {
+  let search = c.id === 'anthropic' && o.search, noTools = false, eff = effort;
   const extra: unknown[] = [];
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const offered = noTools ? [] : TOOLS;
-    const system = [baseSystem, await memoryPrompt(), ...offered.map((t) => t.note ?? ''), search ? SEARCH_NOTE : ''].filter(Boolean).join('\n\n');
+    // An incognito chat neither reads nor writes memory.
+    const offered = noTools ? [] : TOOLS.filter((x) => o.memory || x.name !== 'memory');
+    const system = [baseSystem, o.memory ? await memoryPrompt() : '', ...offered.map((t) => t.note ?? ''), search ? SEARCH_NOTE : '', o.hint ?? ''].filter(Boolean).join('\n\n');
     const { url, init } = chatRequest(c, model, system, turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search, eff);
     const res = await fetch(url, { ...browserInit(c, init), signal });
     if (!res.ok) {
@@ -233,7 +235,7 @@ async function converse(c: Conn, model: string, baseSystem: string, turns: Turn[
 }
 
 /* ---------- sync (the same records as the Mac: electron/sync.ts) ---------- */
-type SyncSaved = { url: string } & SyncState;
+type SyncSaved = { url: string; deviceId?: string } & SyncState;
 const LISTS = ['chats', 'projects'] as const;
 type List = (typeof LISTS)[number];
 const PREFIX: Record<List, string> = { chats: 'chat:', projects: 'project:' };
@@ -243,6 +245,10 @@ let client: SyncClient | null = null;
 let saved: SyncSaved | null = null;
 let syncStatus: { ok: boolean; error?: string } = { ok: true };
 let syncTimer: ReturnType<typeof setTimeout> | undefined;
+let beat = 0, beatTimer: ReturnType<typeof setInterval> | undefined;
+const devices = new Map<string, Device>();
+/** "Samsung SM-S948B" from the WebView's user agent, else "Android phone". */
+const phoneName = () => { const m = /Android [\d.]+; ([^;)]+?)(?: Build|\))/.exec(navigator.userAgent); return m && !/^K$/.test(m[1]) ? m[1].trim() : 'Android phone'; };
 const publicStatus = () => ({ on: !!saved, url: saved?.url ?? '', ...syncStatus });
 const setStatus = (s: { ok: boolean; error?: string }) => { syncStatus = s; emitSync('sync:status', publicStatus()); };
 
@@ -265,6 +271,11 @@ async function records(keep: string[]): Promise<Rec[]> {
   }
   for (const s of SINGLES) if (data[s] !== undefined) out.push({ k: s, v: data[s], t: 0 });
   out.push({ k: 'keys', v: await readKeys(), t: 0 });
+  if (saved?.deviceId && beat) {
+    const me: Device = { id: saved.deviceId, name: phoneName(), platform: 'android', seen: beat };
+    devices.set(me.id, me);
+    out.push({ k: 'device:' + me.id, v: me, t: beat });
+  }
   return out;
 }
 function syncChanged() {
@@ -292,6 +303,7 @@ async function applyRecs(recs: Rec[]) {
   }
   for (const s of SINGLES) { const r = recs.find((x) => x.k === s); if (r) { (patch as any)[s] = r.v ?? undefined; win[s] = r.v; } }
   if (Object.keys(patch).length) await writeData(patch);
+  for (const r of recs) if (r.k.startsWith('device:') && r.v && typeof r.v === 'object') { devices.set(r.k.slice(7), r.v as Device); win.devices = [...devices.values()]; }
   const k = recs.find((x) => x.k === 'keys');
   if (k?.v && typeof k.v === 'object') { await writeKeys(k.v as Record<string, string>); win.keys = true; }
   emitSync('sync:changed', win);
@@ -299,12 +311,17 @@ async function applyRecs(recs: Rec[]) {
 async function beginSync(raw: Uint8Array<ArrayBuffer>) {
   client?.stop();
   client = new SyncClient({ url: saved!.url, keys: await deriveKeys(raw), state: saved!, fetch: nativeFetch,
-    saveState: (s) => { put('sync', { ...s, url: saved!.url }); }, apply: applyRecs, onStatus: setStatus });
+    saveState: (s) => { put('sync', { ...s, url: saved!.url, deviceId: saved!.deviceId }); }, apply: applyRecs, onStatus: setStatus });
   client.start();
+  clearInterval(beatTimer);
+  const tick = () => { beat = Date.now(); syncChanged(); };
+  tick();
+  beatTimer = setInterval(tick, HEARTBEAT);
 }
 async function initSync() {
   try {
     saved = (await get<SyncSaved>('sync')) ?? null;
+    if (saved) saved.deviceId ??= crypto.randomUUID();
     const raw = await unseal('syncKey');
     if (saved && raw) { await beginSync(fromB64u(raw)); syncChanged(); } else saved = null;
   } catch (e: any) { saved = null; setStatus({ ok: false, error: `Sync could not start: ${e?.message ?? e}` }); }
@@ -315,7 +332,7 @@ async function connect(code: string) {
   checkUrl(url);
   const c = new SyncClient({ url, keys: await deriveKeys(raw), state: { seq: 0, known: {} }, fetch: nativeFetch, saveState: () => {}, apply: () => {} });
   await c.pair();
-  saved = { url, seq: 0, known: {} };
+  saved = { url, seq: 0, known: {}, deviceId: crypto.randomUUID() };
   await seal('syncKey', toB64u(raw));
   await put('sync', saved);
   await beginSync(raw);
@@ -338,7 +355,8 @@ const IPC: Record<string, (...a: any[]) => any> = {
   'sync:status': () => publicStatus(),
   'sync:connect': (code: string) => connect(String(code ?? '')),
   'sync:code': async () => { const raw = await unseal('syncKey'); return saved && raw ? pairingText(saved.url, fromB64u(raw)) : null; },
-  'sync:disconnect': async () => { client?.stop(); client = null; saved = null; await del('sync'); setStatus({ ok: true }); },
+  'sync:devices': () => ({ me: saved?.deviceId ?? null, list: [...devices.values()] }),
+  'sync:disconnect': async () => { client?.stop(); client = null; saved = null; clearInterval(beatTimer); beat = 0; await del('sync'); setStatus({ ok: true }); },
 };
 
 window.api = {
@@ -399,7 +417,8 @@ window.api = {
       const [provider, model] = splitModel(req.model);
       const c = isProvider(provider) ? await conn(provider) : null;
       if (!c) throw new Error(`${PROVIDERS[provider as ProviderId]?.name ?? 'This provider'} isn’t set up. Open Settings → Providers.`);
-      await converse(c, model, req.system, req.turns as Turn[], req.effort, send, ac.signal, reqId);
+      await converse(c, model, req.system, req.turns as Turn[], req.effort, send, ac.signal, reqId,
+        { search: req.search !== false, memory: req.memory !== false, hint: typeof req.hint === 'string' ? req.hint.slice(0, 500) : undefined });
       send({ done: true });
     } catch (e: any) {
       send(ac.signal.aborted ? { done: true, stopped: true } : { done: true, error: String(e?.message ?? e) });
