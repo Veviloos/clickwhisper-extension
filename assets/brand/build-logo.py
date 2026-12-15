@@ -50,14 +50,25 @@ def mark1(bg, fg, acc, rounded=True):
                f'<circle cx="{dot[0]:.1f}" cy="{dot[1]:.1f}" r="30" fill="{acc}"/>')
 
 
+def mini_mark(cx, cy, disc, dot, R=8.5):
+    """The incision mark at the size of a full stop, colours swapped (disc = accent, released point = text colour)."""
+    s, a, h = R / 150, math.radians(-45), math.radians(7)
+    dx, dy = cx - 2, cy + 2
+    p1 = (dx + R * math.cos(a - h), dy + R * math.sin(a - h))
+    p2 = (dx + R * math.cos(a + h), dy + R * math.sin(a + h))
+    d = f"M{dx:.2f} {dy:.2f} L{p2[0]:.2f} {p2[1]:.2f} A{R:.2f} {R:.2f} 0 1 1 {p1[0]:.2f} {p1[1]:.2f} Z"
+    ox, oy = dx + (212 * math.cos(a) + 18) * s, dy + (212 * math.sin(a) - 18) * s
+    return f'<path d="{d}" fill="{disc}"/><circle cx="{ox:.2f}" cy="{oy:.2f}" r="{30 * s:.2f}" fill="{dot}"/>'
+
+
 # 2) Wordmark "loud/quiet": click in Black, whisper in Thin, same baseline, k and w kissing.
 #    The word performs its own meaning; no symbol needed.
-def mark2(bg, fg, acc):
+def mark2(bg, fg, acc, dot):
     (p1, p2), end = words([("click", "InterDisplay-Black.otf", -0.035),
                            ("whisper", "InterDisplay-Thin.otf", -0.01)], 150, 60, 205)
     back = f'<rect width="1200" height="320" fill="{bg}"/>'
     out = svg(1200, 320, back + f'<path d="{p1}" fill="{fg}"/><path d="{p2}" fill="{fg}"/>'
-               f'<circle cx="{end + 17:.0f}" cy="196" r="10" fill="{acc}"/>')
+               + mini_mark(float(f"{end + 17:.0f}"), 196, acc, dot))
     # crop to the ink with the same 48px margin on every side, so the word sits centred in its box
     return out.replace('viewBox="0 0 1200 320" width="1200" height="320"', 'viewBox="15 46 904 238" width="904" height="238"')
 
@@ -90,7 +101,7 @@ def mark3(tile, cut):
 
 files = {
     "1-dark.svg": mark1(**G1), "1-light.svg": mark1("#EDEAE3", "#111214", "#FF5A1F"),
-    "2-word-dark.svg": mark2("#0E0E0E", "#F5F3EE", "#C6FF3D"), "2-word-light.svg": mark2("#F5F3EE", "#0E0E0E", "#4F7A00"),
+    "2-word-dark.svg": mark2("#0E0E0E", "#F5F3EE", "#C6FF3D", "#F5F3EE"), "2-word-light.svg": mark2("#F5F3EE", "#0E0E0E", "#4F7A00", "#0E0E0E"),
     "2-icon-dark.svg": mark2_icon("#0E0E0E", "#F5F3EE", "#C6FF3D"),
     "3-blue.svg": mark3("#2F5BFF", "#FFFFFF"), "3-dark.svg": mark3("#0A0F1F", "#2F5BFF"),
     "3-light.svg": mark3("#FFFFFF", "#0A0F1F"),
