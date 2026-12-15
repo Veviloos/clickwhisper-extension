@@ -104,11 +104,22 @@ Found a hole? See [SECURITY.md](SECURITY.md).
 
 ## Install (macOS)
 
-You need a Mac with Chrome, Node 24 and an API key for a model (Anthropic, OpenAI, Gemini, â€¦) or a local model. No
-admin rights are needed. A step-by-step guide in Greek is in [docs/install.el.md](docs/install.el.md).
+This takes about 15 minutes and a few commands in Terminal. You don't need admin rights.
 
-Clone the repository anywhere except `~/clickwhisper` and `~/Downloads/clickwhisper`: the bridge uses those two
-folders for its settings and for the files tasks save. For example `git clone â€¦ ~/src/clickwhisper`.
+You'll need a Mac with Chrome, Node 24 (step 3 shows how to get it) and an API key for a model (Anthropic, OpenAI,
+Gemini, â€¦) or a model running on your Mac. Prefer Greek? There's a step-by-step guide in
+[docs/install.el.md](docs/install.el.md).
+
+First, get the code. Open Terminal and run:
+
+```sh
+git clone https://github.com/Veviloos/clickwhisper-extension ~/src/clickwhisper-extension
+cd ~/src/clickwhisper-extension
+```
+
+If macOS asks to install the "command line developer tools", click **Install** and run the command again. (Any
+folder works except `~/clickwhisper` and `~/Downloads/clickwhisper`: Clickwhisper keeps its settings and the files it
+downloads there.)
 
 1. **Make a new Telegram bot.** In Telegram, open @BotFather, send `/newbot` and keep the token it gives you. Use a
    new bot, not one you already use for something else. Optionally send `/setjoingroups` and disable it.
@@ -124,7 +135,7 @@ folders for its settings and for the files tasks save. For example `git clone â€
 4. **Install the bridge.** Look first, then do it:
 
    ```sh
-   cd bridge
+   cd ~/src/clickwhisper-extension/bridge
    NODE_BIN="$HOME/.local/node/bin/node" ./install.sh --dry-run
    NODE_BIN="$HOME/.local/node/bin/node" ./install.sh
    ```
@@ -137,7 +148,7 @@ folders for its settings and for the files tasks save. For example `git clone â€
 
    ```sh
    export PATH="$HOME/.local/node/bin:$PATH"   # if you installed Node in step 3
-   cd extension
+   cd ~/src/clickwhisper-extension/extension
    corepack pnpm install
    CLICKWHISPER_EXTENSION_KEY="$(cat ~/clickwhisper/extension-manifest-key.txt)" corepack pnpm build
    ```

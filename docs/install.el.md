@@ -37,10 +37,15 @@
 
 ## Βήμα 4 – Εγκατάσταση της γέφυρας
 
-1. Βάλε το repo κάπου (π.χ. `~/Downloads/clickwhisper-src`· **όχι** `~/clickwhisper` ούτε `~/Downloads/clickwhisper`: εκεί η γέφυρα κρατά τις ρυθμίσεις της και τα αρχεία των εργασιών) και πήγαινε στον φάκελο `bridge`. **Όχι** μέσα σε άλλον φάκελο που χρησιμοποιεί άλλο πρόγραμμά σου.
+1. Κατέβασε τον κώδικα. Στο Terminal:
+   ```sh
+   git clone https://github.com/Veviloos/clickwhisper-extension ~/src/clickwhisper-extension
+   ```
+   Αν το macOS ρωτήσει για «command line developer tools», πάτα **Install** και ξανατρέξε την εντολή.
+   Μπορείς να διαλέξεις και άλλο φάκελο (π.χ. `~/Downloads/clickwhisper-src`· **όχι** `~/clickwhisper` ούτε `~/Downloads/clickwhisper`: εκεί η γέφυρα κρατά τις ρυθμίσεις της και τα αρχεία των εργασιών) και πήγαινε στον φάκελο `bridge`. **Όχι** μέσα σε άλλον φάκελο που χρησιμοποιεί άλλο πρόγραμμά σου.
 2. Πρώτα δοκιμή χωρίς αλλαγές:
    ```sh
-   cd ~/Downloads/clickwhisper-src/bridge
+   cd ~/src/clickwhisper-extension/bridge
    NODE_BIN="$HOME/.local/node/bin/node" ./install.sh --dry-run
    ```
 3. Αν όλα φαίνονται λογικά, η κανονική εγκατάσταση:
@@ -78,7 +83,7 @@
 1. Φτιάξε την επέκταση με το κλειδί της γέφυρας (Node 24):
    ```sh
    export PATH="$HOME/.local/node/bin:$PATH"
-   cd ~/Downloads/clickwhisper-src/extension
+   cd ~/src/clickwhisper-extension/extension
    corepack pnpm install
    CLICKWHISPER_EXTENSION_KEY="$(cat ~/clickwhisper/extension-manifest-key.txt)" corepack pnpm build
    ```
