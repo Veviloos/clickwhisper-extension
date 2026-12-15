@@ -5,6 +5,11 @@ All notable changes to this project are written down here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `app/`: a first Mac app (Electron, React, TypeScript): chat window, past chats, model picker and Settings, in
+  light and dark. It does not drive the browser yet. CI builds it.
+
 ### Changed
 
 - New look in the logo's colours: orange, near-black and warm white replace Nanobrowser's blue in the side panel,

@@ -47,8 +47,10 @@ before each step it recognises as one that changes something.
   The extension calls the model directly with your API key (Anthropic, OpenAI, Gemini, …).
 ```
 
-There are two parts:
+There are three parts:
 
+- **`app/`** is an early Mac app (Electron): a chat window in the logo's colours. It does not drive the browser
+  yet; see [app/README.md](app/README.md).
 - **`extension/`** is the Chrome extension, built on an open-source browser agent (see [Credits](#credits)). We
   removed the telemetry, added the native messaging channel and made the rules stricter for tasks that come from the
   bridge.
