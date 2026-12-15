@@ -42,7 +42,7 @@
    git clone https://github.com/Veviloos/clickwhisper-extension ~/src/clickwhisper-extension
    ```
    Αν το macOS ρωτήσει για «command line developer tools», πάτα **Install** και ξανατρέξε την εντολή.
-   Μπορείς να διαλέξεις και άλλο φάκελο (π.χ. `~/Downloads/clickwhisper-src`· **όχι** `~/clickwhisper` ούτε `~/Downloads/clickwhisper`: εκεί η γέφυρα κρατά τις ρυθμίσεις της και τα αρχεία των εργασιών) και πήγαινε στον φάκελο `bridge`. **Όχι** μέσα σε άλλον φάκελο που χρησιμοποιεί άλλο πρόγραμμά σου.
+   Αν προτιμάς άλλον φάκελο, μην διαλέξεις το `~/clickwhisper` ούτε το `~/Downloads/clickwhisper` (εκεί η γέφυρα κρατά τις ρυθμίσεις της και τα αρχεία των εργασιών), και άλλαξε ανάλογα τον φάκελο στις εντολές παρακάτω.
 2. Πρώτα δοκιμή χωρίς αλλαγές:
    ```sh
    cd ~/src/clickwhisper-extension/bridge
