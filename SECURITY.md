@@ -13,8 +13,8 @@ tokens and personal data; a fake value shows the problem just as well.
 
 We are a small project. We will answer as soon as we can, usually within a week, and tell you what we plan to do.
 
-If the problem is in code we took from Nanobrowser unchanged, please report it to them as well:
-https://github.com/nanobrowser/nanobrowser/security/advisories/new
+If the problem is in code we took unchanged from the original project (see [NOTICE](NOTICE)), please report it to
+them as well.
 
 ## What counts
 

@@ -13,7 +13,7 @@ right now, especially from anyone who has run the whole setup on a Mac.
 ## Layout
 
 - `bridge/` is plain Node (22 or newer) with no npm dependencies. Please keep it that way.
-- `extension/` is the Nanobrowser fork: TypeScript, React, WXT, pnpm, Node 24. Its own guide for coding assistants,
+- `extension/` is the Chrome extension: TypeScript, React, WXT, pnpm, Node 24. Its own guide for coding assistants,
   `extension/AGENTS.md`, explains the structure and the import rules.
 - `docs/protocol.md` is the message format between the two. A change to it changes both sides in the same pull
   request.
@@ -44,7 +44,7 @@ New logic needs a test. A bug fix ideally comes with a test that fails without t
 - No new dependencies without asking first. In the bridge, none at all.
 - No telemetry, analytics or "phone home" of any kind.
 - Never commit tokens, API keys, `config.json`, `secrets.env`, `*.pem` or logs. Use obviously fake values in tests.
-- In files that came from Nanobrowser, keep the first-line note "Modified by Clickwhisper contributors, 2026: ..."
+- In files that came from the original project (see `NOTICE`), keep the first-line note "Modified by Clickwhisper contributors, 2026: ..."
   up to date when you change them. New files get an Apache-2.0 header.
 - Commit messages: a short first line that says what changed, then why, in plain words.
 

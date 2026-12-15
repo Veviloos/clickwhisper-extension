@@ -49,9 +49,9 @@ before each step it recognises as one that changes something.
 
 There are two parts:
 
-- **`extension/`** is a fork of [Nanobrowser](https://github.com/nanobrowser/nanobrowser). The agent, the browser
-  control layer and the side panel are theirs. We removed the telemetry, added the native messaging channel and made
-  the rules stricter for tasks that come from the bridge.
+- **`extension/`** is the Chrome extension, built on an open-source browser agent (see [Credits](#credits)). We
+  removed the telemetry, added the native messaging channel and made the rules stricter for tasks that come from the
+  bridge.
 - **`bridge/`** is a small Node program with no npm dependencies. It talks to one Telegram bot, accepts messages
   from one person, and relays tasks, steps, questions, screenshots and files.
 
@@ -73,7 +73,7 @@ What it is built to handle:
   asks before it opens any other site. If you say Yes, that site is allowed for the rest of the task.
 - **Limits, if you want them.** By default a task has no time, cost or step limit: you decide. Set them in
   `config.json` and a task that runs over stops. A spend limit at your model provider is a good backstop.
-- **Page text is data.** Text from pages reaches the model inside marked boundaries, as in Nanobrowser. Text that
+- **Page text is data.** Text from pages reaches the model inside marked boundaries. Text that
   comes back to Telegram is sent as plain text and never run as a command.
 - **No listening port.** The bridge reaches Telegram with outgoing requests only. Chrome and the bridge talk
   through native messaging and a Unix socket in a `0700` folder.
@@ -269,10 +269,6 @@ a task). There is no limit per task unless you set one.
 **Linux or Windows?**
 Not now. The extension would work; the bridge's install script and paths would need porting.
 
-**Is this Nanobrowser?**
-No. It is a fork with changes, and the Nanobrowser project has nothing to do with it. If you want a browser agent
-without the Telegram part, use [Nanobrowser](https://github.com/nanobrowser/nanobrowser) itself.
-
 ## Development
 
 ```sh
@@ -284,10 +280,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHA
 
 ## Credits
 
-The extension is based on [Nanobrowser](https://github.com/nanobrowser/nanobrowser) by its authors and contributors,
-licensed under Apache-2.0. Its git history is kept in this repository. See [NOTICE](NOTICE).
+The extension is based on [Nanobrowser](https://github.com/nanobrowser/nanobrowser) (Apache-2.0) by its authors and
+contributors. This project is not affiliated with or endorsed by them. See [NOTICE](NOTICE).
 
 ## License
 
-[Apache-2.0](LICENSE). Copyright 2026 Clickwhisper contributors, and the Nanobrowser authors for the code that comes
-from them.
+[Apache-2.0](LICENSE). Copyright 2026 Clickwhisper contributors; code from the original project stays under its
+authors' copyright.
