@@ -16,9 +16,9 @@ This is early software. Read [Limitations](#limitations-and-roadmap) before you 
 ## Why
 
 We wanted to hand small browser chores to an agent while away from the computer, without giving it a free hand.
-The browser agents we tried either ran in the cloud with our logins, or ran locally and only listened to someone at
-the keyboard. Clickwhisper runs on your own Mac, in its own Chrome profile, and asks you on your phone
-before each step that changes something.
+Cloud browser agents need your logins on someone else's server. Local ones usually expect you to sit at the
+keyboard and watch. Clickwhisper runs on your own Mac, in its own Chrome profile, and asks you on your phone
+before each step it recognises as one that changes something.
 
 ## How it works
 
