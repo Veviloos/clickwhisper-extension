@@ -220,7 +220,12 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
         apiKey: apiKey || kind,
         baseURL: openAICompatibleBaseUrl(kind, spec.baseUrl),
         ...(kind === 'openrouter'
-          ? { headers: { 'HTTP-Referer': 'https://github.com/Veviloos/clickwhisper-extension', 'X-Title': 'Clickwhisper' } }
+          ? {
+              headers: {
+                'HTTP-Referer': 'https://github.com/Veviloos/clickwhisper-extension',
+                'X-Title': 'Clickwhisper',
+              },
+            }
           : {}),
         // OpenRouter reports a request's cost in its usage when asked.
         fetch: accounting?.fetch ?? fetch,

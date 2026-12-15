@@ -47,10 +47,8 @@ before each step it recognises as one that changes something.
   The extension calls the model directly with your API key (Anthropic, OpenAI, Gemini, …).
 ```
 
-There are three parts:
+There are two parts:
 
-- **`app/`** is an early Mac app (Electron): chats, projects and attachments with your own model keys, in the
-  logo's colours. It does not drive the browser yet; see [app/README.md](app/README.md).
 - **`extension/`** is the Chrome extension, built on an open-source browser agent (see [Credits](#credits)). We
   removed the telemetry, added the native messaging channel and made the rules stricter for tasks that come from the
   bridge.
@@ -58,6 +56,10 @@ There are three parts:
   from one person, and relays tasks, steps, questions, screenshots and files.
 
 The message format between them is in [docs/protocol.md](docs/protocol.md).
+
+**Clickwhisper apps.** The desktop app for Mac and the Android app live in
+[clickwhisper-apps](https://github.com/Veviloos/clickwhisper-apps). They use this extension and bridge to work in your
+Chrome from a normal chat, with the same Allow / Deny questions.
 
 ## Safety model
 

@@ -1,6 +1,0 @@
-{
-  "appId": "app.clickwhisper.android",
-  "appName": "Clickwhisper",
-  "webDir": "dist",
-  "server": { "androidScheme": "https" }
-}

@@ -55,7 +55,7 @@ and sends it to Telegram as plain text.
 
 ## Mac app ↔ bridge
 
-The Mac app (`app/`) connects to a second Unix socket, `~/clickwhisper/run/app.sock` (socket `0600`, folder
+The Mac app ([clickwhisper-apps](https://github.com/Veviloos/clickwhisper-apps)) connects to a second Unix socket, `~/clickwhisper/run/app.sock` (socket `0600`, folder
 `0700`), with newline-delimited JSON. One app connection at a time; lines are at most 64 KB. The app reconnects every
 2 s while the bridge is not running. A task started by the app is reported only to the app, not to Telegram. Telegram
 `/stop` still stops it.

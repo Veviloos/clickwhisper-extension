@@ -1,4 +1,4 @@
-# Runs the bridge's tests, the extension's checks and the Mac app's build on every push and pull request. No secrets are used.
+# Runs the bridge's tests and the extension's checks on every push and pull request. No secrets are used.
 # The browser checks (pnpm autorun in extension/) need Chrome for Testing and are run by hand.
 name: CI
 
@@ -31,21 +31,6 @@ jobs:
       - run: node --test test/*.test.mjs
       - run: bash -n install.sh && bash -n uninstall.sh
 
-  sync:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: sync
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 18
-      - run: node --test test/*.test.mjs
-
   extension:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -71,22 +56,3 @@ jobs:
       - run: pnpm type-check
       - run: pnpm test
       - run: pnpm build
-
-  app:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      # The build needs no Electron binary; skipping it keeps CI fast.
-      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      - run: npm ci --no-audit --no-fund
-      - run: npm run build
