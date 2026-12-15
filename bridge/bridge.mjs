@@ -195,6 +195,7 @@ export const plain = (s) => String(s ?? '').replace(/\*\*(.+?)\*\*/gs, '$1').rep
 const cut = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 // ---------- approval question: plain words, each thing once ----------
+const FORBIDDEN = { payment: 'a payment', password: 'a password', '2fa': 'a security code', permission_grant: 'an access grant' };
 const ASK = { site: '🌐 Open', submit: '📝 Submit the form on', send: '✉️ Send on', delete: '🗑 Delete on', upload: '📤 Upload a file to', download: '⬇️ Download a file from' };
 const URL_RE = /https?:\/\/[^\s«»"'()<>]+/gi;
 const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
@@ -395,8 +396,11 @@ export class Bridge {
         await this.photo;
         for (const f of files) await this.offerCopy(f);
         return;
-      case 'forbidden':
-        return this.send(`⛔ Not allowed (${cut(m.kind, 30)}), so I didn't do it.\n${cut(m.url, 300)}\n${cut(m.detail, 1000)}`);
+      case 'forbidden': {
+        await this.flushStep(); // the step comes first, then why it stopped
+        const what = FORBIDDEN[m.kind] ?? 'a step that is yours to do';
+        return this.send(`⛔ I won't do this: it's ${what} on ${cut(hostOf(m.url) || m.url, 100)}. That one is yours.`);
+      }
       case 'approval_request': return this.askApproval(m);
       case 'status':
         return this.send(m.busy

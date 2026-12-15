@@ -230,8 +230,8 @@ test('a file saved during a task is offered after the result and the screenshot'
 
 test('forbidden, error, cost and screenshot are forwarded', async () => {
   const { b, calls, texts } = setup();
-  await b.handleExtMessage({ type: 'forbidden', id: 't', kind: 'payment', url: 'https://shop', detail: 'checkout' });
-  assert.match(texts().at(-1), /^⛔/);
+  await b.handleExtMessage({ type: 'forbidden', id: 't', kind: 'payment', url: 'https://shop.example/pay', detail: 'checkout' });
+  assert.equal(texts().at(-1), "⛔ I won't do this: it's a payment on shop.example. That one is yours.");
   await b.handleExtMessage({ type: 'error', message: 'something' });
   assert.match(texts().at(-1), /^⚠️/);
   await b.handleExtMessage({ type: 'cost', id: 't', usd: 0.0123, inputTokens: 10, outputTokens: 5 });
