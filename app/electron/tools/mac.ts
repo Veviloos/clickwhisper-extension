@@ -30,8 +30,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Brings the app forward before acting, like the Claude app does: its windows then lie over Clickwhisper's,
  * and its first click is not spent on making it active (that is how digits went missing in Calculator).
  */
-async function bringForward(app: AppInfo, front: AppInfo | null, ctx: Ctx) {
-  if (front?.pid === app.pid || !app.bundle) return;
+async function bringForward(app: AppInfo, ctx: Ctx) {
+  // Always, even if it looked frontmost: the person's click on Allow brings Clickwhisper forward in between.
+  if (!app.bundle) return;
   await exec('/usr/bin/open', ['-b', app.bundle], ctx);
   await sleep(300);
 }
@@ -112,10 +113,9 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
     point = p;
   }
   // Clicks and scrolls go to the app under the pointer (never our own window); typing and keys to the app used last.
-  let app: AppInfo | null = null, front: AppInfo | null = null;
+  let app: AppInfo | null = null;
   if (act.action !== 'open_app') {
     const t = await target(ctx, point);
-    front = t.front;
     app = point ? t.app : lastApp.get(ctx.chatId) ?? t.app;
     if (!app) {
       return fail(point && t.overSelf
@@ -142,7 +142,7 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
     const t = await target(ctx);
     if (t.app) lastApp.set(ctx.chatId, t.app);
   } else {
-    await bringForward(app!, front, ctx);
+    await bringForward(app!, ctx);
     lastApp.set(ctx.chatId, app!);
     if (act.action === 'click') await jxa(clickScript(point!, act.button), ctx);
     else if (act.action === 'scroll') await jxa(scrollScript(point!, act.direction, act.amount), ctx);

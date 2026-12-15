@@ -3,6 +3,11 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.4.7
+
+- Use the Mac: the app is always brought forward before acting (clicking Allow had put Clickwhisper in front without it noticing).
+- Typing goes at real typing speed and clicks are held ~50 ms, so Calculator no longer drops characters ("332" became "32") or clicks.
+
 ## app 0.4.6
 
 - Use the Mac: one Allow per app even when it has two names (e.g. "Calculator" when opening it and "Αριθμομηχανή" for its window): apps are matched by bundle id.

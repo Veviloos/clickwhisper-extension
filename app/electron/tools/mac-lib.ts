@@ -161,7 +161,8 @@ export function clickScript(p: { x: number; y: number }, button: 'left' | 'right
 const p = $.CGPointMake(${lit(p.x)}, ${lit(p.y)}), right = ${lit(button === 'right')}, count = ${lit(button === 'double' ? 2 : 1)};
 const post = (type, n) => { const e = $.CGEventCreateMouseEvent(null, type, p, right ? 1 : 0); $.CGEventSetIntegerValueField(e, 1, n); $.CGEventPost(0, e); };
 post(5, 0); delay(0.05);
-for (let n = 1; n <= count; n++) { post(right ? 3 : 1, n); post(right ? 4 : 2, n); }
+// Held ~50 ms like a real click: some apps (Calculator) miss a down/up pair sent at the same instant.
+for (let n = 1; n <= count; n++) { post(right ? 3 : 1, n); delay(0.05); post(right ? 4 : 2, n); delay(0.05); }
 'ok'`;
 }
 
@@ -174,8 +175,10 @@ for (const ch of ${lit(text)}) {
     $.CGEventSetFlags(e, 0);
     if (k < 0) $.CGEventKeyboardSetUnicodeString(e, ch.length, ch);
     $.CGEventPost(0, e);
+    delay(0.03);
   }
-  delay(0.01);
+  // Same key twice in a row ("33") was merged at 10 ms: real typing speed keeps every character.
+  delay(0.03);
 }
 'ok'`;
 }
