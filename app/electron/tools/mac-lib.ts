@@ -4,7 +4,7 @@
 export const MAX_W = 1280;
 
 export type Act =
-  | { action: 'screenshot' }
+  | { action: 'screenshot'; screen?: boolean }
   | { action: 'list_apps' }
   | { action: 'click'; x: number; y: number; button: 'left' | 'right' | 'double' }
   | { action: 'type'; text: string }
@@ -44,7 +44,8 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : N
 /** Checks the model's arguments; returns the action or an error text. */
 export function parseArgs(a: any): Act | string {
   const action = a?.action;
-  if (action === 'screenshot' || action === 'list_apps') return { action };
+  if (action === 'screenshot') return a.screen === true ? { action, screen: true } : { action };
+  if (action === 'list_apps') return { action };
   if (action === 'click' || action === 'scroll') {
     const x = num(a.x), y = num(a.y);
     if (!(x >= 0 && y >= 0)) return `${action} needs x and y: pixels in the latest screenshot.`;
@@ -148,6 +149,27 @@ if (path && !path.isNil()) {
 JSON.stringify(out)`;
 }
 
+/** The app's main window (largest normal window on screen) in screen points, as JSON; null when it has none. */
+export function windowScript(pid: number): string {
+  return `ObjC.import('CoreGraphics');
+const ws = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0))) || [];
+let best = null;
+for (const w of ws) {
+  const b = w.kCGWindowBounds;
+  if (Number(w.kCGWindowOwnerPID) !== ${lit(pid)} || Number(w.kCGWindowLayer) !== 0 || !b || b.Width < 50 || b.Height < 50) continue;
+  if (!best || b.Width * b.Height > best.w * best.h) best = { id: Number(w.kCGWindowNumber), x: b.X, y: b.Y, w: b.Width, h: b.Height };
+}
+JSON.stringify(best)`;
+}
+
+/** A running app by bundle id → AppInfo as JSON, or null. */
+export function runningScript(bundle: string): string {
+  return `ObjC.import('AppKit');
+const list = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(${lit(bundle)});
+const a = list && list.count > 0 ? list.objectAtIndex(0) : null;
+JSON.stringify(a ? { name: String(ObjC.unwrap(a.localizedName) || ''), bundle: ${lit(bundle)}, pid: Number(a.processIdentifier) } : null)`;
+}
+
 export const listAppsScript = `ObjC.import('AppKit');
 // JXA hands activationPolicy back as a string ("0"), so it is compared as a number (checked on a real Mac).
 const list = $.NSWorkspace.sharedWorkspace.runningApplications, names = [];
@@ -156,11 +178,19 @@ JSON.stringify(names)`;
 
 export const requestScreenScript = `ObjC.import('CoreGraphics'); try { $.CGRequestScreenCaptureAccess(); } catch (e) {} 'ok'`;
 
-export function clickScript(p: { x: number; y: number }, button: 'left' | 'right' | 'double'): string {
+/*
+ * With pid, events go straight to that app (CGEventPostToPid), like the Claude app's background tools: the app is not
+ * brought forward and the person's own pointer and window stay as they are. Without pid, they go to the whole session.
+ */
+const SEND = 'const send = (e) => (PID ? $.CGEventPostToPid(PID, e) : $.CGEventPost(0, e));';
+const sender = (pid?: number) => `const PID = ${lit(pid ?? null)};\n${SEND}`;
+
+export function clickScript(p: { x: number; y: number }, button: 'left' | 'right' | 'double', pid?: number): string {
   return `ObjC.import('CoreGraphics');
+${sender(pid)}
 const p = $.CGPointMake(${lit(p.x)}, ${lit(p.y)}), right = ${lit(button === 'right')}, count = ${lit(button === 'double' ? 2 : 1)};
-const post = (type, n) => { const e = $.CGEventCreateMouseEvent(null, type, p, right ? 1 : 0); $.CGEventSetIntegerValueField(e, 1, n); $.CGEventPost(0, e); };
-post(5, 0); delay(0.05);
+const post = (type, n) => { const e = $.CGEventCreateMouseEvent(null, type, p, right ? 1 : 0); $.CGEventSetIntegerValueField(e, 1, n); send(e); };
+if (!PID) { post(5, 0); delay(0.05); }
 // Held ~50 ms like a real click: some apps (Calculator) miss a down/up pair sent at the same instant.
 for (let n = 1; n <= count; n++) { post(right ? 3 : 1, n); delay(0.05); post(right ? 4 : 2, n); delay(0.05); }
 'ok'`;
@@ -180,16 +210,17 @@ for (const part of ${lit(text)}.split(/(\\n|\\t)/)) {
 'ok'`;
 }
 
-/** Fallback when System Events may not be used: raw unicode key events. */
-export function typeScript(text: string): string {
+/** Raw unicode key events: to one app in the background (pid), or the fallback when System Events may not be used. */
+export function typeScript(text: string, pid?: number): string {
   return `ObjC.import('CoreGraphics');
+${sender(pid)}
 for (const ch of ${lit(text)}) {
   const k = ch === '\\n' ? 36 : ch === '\\t' ? 48 : -1;
   for (const down of [true, false]) {
     const e = $.CGEventCreateKeyboardEvent(null, k < 0 ? 0 : k, down);
     $.CGEventSetFlags(e, 0);
     if (k < 0) $.CGEventKeyboardSetUnicodeString(e, ch.length, ch);
-    $.CGEventPost(0, e);
+    send(e);
     delay(0.03);
   }
   // Same key twice in a row ("33") was merged at 10 ms: real typing speed keeps every character.
@@ -199,22 +230,24 @@ for (const ch of ${lit(text)}) {
 }
 
 // shortcut: plain key codes follow US key positions, so on a QWERTZ layout cmd+z may act as cmd+y; set the unicode string too if that shows up.
-export function keyScript(code: number, flags: number): string {
+export function keyScript(code: number, flags: number, pid?: number): string {
   return `ObjC.import('CoreGraphics');
-for (const down of [true, false]) { const e = $.CGEventCreateKeyboardEvent(null, ${lit(code)}, down); $.CGEventSetFlags(e, ${lit(flags)}); $.CGEventPost(0, e); }
+${sender(pid)}
+for (const down of [true, false]) { const e = $.CGEventCreateKeyboardEvent(null, ${lit(code)}, down); $.CGEventSetFlags(e, ${lit(flags)}); send(e); delay(0.03); }
 'ok'`;
 }
 
-export function scrollScript(p: { x: number; y: number }, direction: 'up' | 'down' | 'left' | 'right', amount: number): string {
+export function scrollScript(p: { x: number; y: number }, direction: 'up' | 'down' | 'left' | 'right', amount: number, pid?: number): string {
   const dy = direction === 'up' ? amount : direction === 'down' ? -amount : 0;
   const dx = direction === 'left' ? amount : direction === 'right' ? -amount : 0;
   // CGEventCreateScrollWheelEvent is variadic, which JXA cannot call: build a scroll event (type 22) by its fields instead.
   return `ObjC.import('CoreGraphics');
+${sender(pid)}
 const p = $.CGPointMake(${lit(p.x)}, ${lit(p.y)});
-$.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, p, 0)); delay(0.05);
+if (!PID) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, p, 0)); delay(0.05); }
 const e = $.CGEventCreate(null);
 $.CGEventSetType(e, 22); $.CGEventSetLocation(e, p);
 $.CGEventSetIntegerValueField(e, 11, ${lit(dy)}); $.CGEventSetIntegerValueField(e, 12, ${lit(dx)});
-$.CGEventPost(0, e);
+send(e);
 'ok'`;
 }

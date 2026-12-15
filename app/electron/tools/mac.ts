@@ -9,7 +9,7 @@ import { store } from './setup';
 import { fail, ok, type Ctx, type Label, type ToolDef, type ToolResult } from './types';
 import {
   MAX_W, appScript, clickScript, describe, keyScript, listAppsScript, parseArgs, parseSize,
-  requestScreenScript, scrollScript, findAppScript, systemTypeScript, toPoints, typeScript, type AppInfo, type Target,
+  requestScreenScript, scrollScript, findAppScript, systemTypeScript, windowScript, runningScript, toPoints, typeScript, type AppInfo, type Target,
 } from './mac-lib';
 
 const execP = promisify(execFile);
@@ -19,7 +19,9 @@ const jxa = (src: string, ctx: Ctx) => exec('/usr/bin/osascript', ['-l', 'JavaSc
 
 /* Per chat, in memory: what the person allowed "for this chat", and the latest screenshot's size and scale. */
 const allowed = new Map<string, Set<string>>();
-const shots = new Map<string, { w: number; h: number; scale: number }>();
+type Shot = { w: number; h: number; scale: number; ox: number; oy: number; app?: AppInfo };
+const shots = new Map<string, Shot>();
+type Win = { id: number; x: number; y: number; w: number; h: number };
 /* Per chat: the app the last action went to, so typing and keys go there and not into Clickwhisper's own message box. */
 const lastApp = new Map<string, AppInfo>();
 
@@ -61,23 +63,25 @@ async function missing(kind: 'screen' | 'input', ctx: Ctx): Promise<string> {
     + 'Accessibility, then quit and reopen Clickwhisper, and try again.';
 }
 
-async function screenshot(ctx: Ctx): Promise<ToolResult> {
+/** The whole main display, or (win) only one app's window, even when other windows lie over it. */
+async function screenshot(ctx: Ctx, win?: Win, app?: AppInfo): Promise<ToolResult> {
   const base = path.join(os.tmpdir(), `clickwhisper-${randomUUID()}`);
   const raw = `${base}.jpg`, small = `${base}-small.jpg`;
   const sizeOf = async (f: string) => parseSize(await exec('/usr/bin/sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', f], ctx));
   try {
-    await exec('/usr/sbin/screencapture', ['-x', '-m', '-t', 'jpg', raw], ctx);
+    await exec('/usr/sbin/screencapture', win ? ['-x', '-o', '-l', String(win.id), '-t', 'jpg', raw] : ['-x', '-m', '-t', 'jpg', raw], ctx);
     let file = raw, size = await sizeOf(raw);
     if (size.w > MAX_W) {
       await exec('/usr/bin/sips', ['--resampleWidth', String(MAX_W), '-s', 'formatOptions', '70', raw, '--out', small], ctx);
       file = small;
       size = await sizeOf(small);
     }
-    const scale = screen.getPrimaryDisplay().size.width / size.w;
-    shots.set(ctx.chatId, { ...size, scale });
+    const scale = (win ? win.w : screen.getPrimaryDisplay().size.width) / size.w;
+    shots.set(ctx.chatId, { ...size, scale, ox: win?.x ?? 0, oy: win?.y ?? 0, app: win ? app : undefined });
+    const what = win ? `${app!.name}'s window (only it, even if other windows cover it)` : 'the main display';
     return {
       ok: true,
-      text: `Screenshot of the main display, ${size.w}x${size.h} pixels (1 pixel = ${scale.toFixed(2)} screen points). Give x and y in this picture's pixels.`,
+      text: `Screenshot of ${what}, ${size.w}x${size.h} pixels (1 pixel = ${scale.toFixed(2)} screen points). Give x and y in this picture's pixels.`,
       image: { mime: 'image/jpeg', data: (await fs.readFile(file)).toString('base64') },
     };
   } finally {
@@ -101,10 +105,10 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
     const no = await missing('screen', ctx);
     if (no) return fail(no);
     ctx.step(describe(act));
-    // The app in use comes forward first: the person's click on Allow, or on Clickwhisper, may have covered it.
+    // Like the Claude app: once an app is in use, look at its window only, where it is, without bringing it forward.
     const used = lastApp.get(ctx.chatId);
-    if (used) await bringForward(used, ctx).catch(() => {});
-    return screenshot(ctx);
+    const win: Win | null = used && !act.screen ? JSON.parse(await jxa(windowScript(used.pid), ctx)) : null;
+    return win ? screenshot(ctx, win, used) : screenshot(ctx);
   }
 
   let point: { x: number; y: number } | undefined;
@@ -113,11 +117,14 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
     if (!shot) return fail('Take a screenshot first: x and y are pixels in the latest screenshot.');
     const p = toPoints(act.x, act.y, shot);
     if (!p) return fail(`x and y must be inside the latest screenshot (${shot.w}x${shot.h} pixels).`);
-    point = p;
+    point = { x: p.x + shot.ox, y: p.y + shot.oy };
   }
-  // Clicks and scrolls go to the app under the pointer (never our own window); typing and keys to the app used last.
+  // Clicks and scrolls go to the app in the window screenshot, else the app under the point (never our own window);
+  // typing and keys to the app used last.
   let app: AppInfo | null = null;
-  if (act.action !== 'open_app') {
+  const shotApp = point ? shots.get(ctx.chatId)?.app : undefined;
+  if (act.action !== 'open_app' && shotApp) app = shotApp;
+  else if (act.action !== 'open_app') {
     const t = await target(ctx, point);
     app = point ? t.app : lastApp.get(ctx.chatId) ?? t.app;
     if (!app) {
@@ -139,12 +146,17 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
     if (no) return fail(no);
   }
   ctx.step(desc);
+  const front = args?.foreground === true;
   if (act.action === 'open_app') {
-    await exec('/usr/bin/open', ['-b', found!.bundle], ctx);
-    await sleep(500);
-    const t = await target(ctx);
-    if (t.app) lastApp.set(ctx.chatId, t.app);
-  } else {
+    // -g: started (or found) without coming forward, like the Claude app's background tools.
+    await exec('/usr/bin/open', front ? ['-b', found!.bundle] : ['-g', '-b', found!.bundle], ctx);
+    for (let i = 0; i < 10; i++) {
+      const a: AppInfo | null = JSON.parse(await jxa(runningScript(found!.bundle), ctx));
+      if (a) { lastApp.set(ctx.chatId, a); break; }
+      await sleep(300);
+    }
+  } else if (front) {
+    // Fallback for apps that ignore events in the background: bring it forward and act like a person at the keyboard.
     await bringForward(app!, ctx);
     lastApp.set(ctx.chatId, app!);
     if (act.action === 'click') await jxa(clickScript(point!, act.button), ctx);
@@ -154,15 +166,23 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
       try { await jxa(systemTypeScript(act.text), ctx); } catch { await jxa(typeScript(act.text), ctx); }
     }
     else await jxa(keyScript(act.code, act.flags), ctx);
+  } else {
+    // Straight to the app's process: it stays where it is, and the person's own windows, pointer and typing are untouched.
+    lastApp.set(ctx.chatId, app!);
+    const pid = app!.pid;
+    if (act.action === 'click') await jxa(clickScript(point!, act.button, pid), ctx);
+    else if (act.action === 'scroll') await jxa(scrollScript(point!, act.direction, act.amount, pid), ctx);
+    else if (act.action === 'type') await jxa(typeScript(act.text, pid), ctx);
+    else await jxa(keyScript(act.code, act.flags, pid), ctx);
   }
   return ok(`Done: ${desc}. Take a screenshot to see the result.`);
 }
 
 export const macTools: ToolDef[] = [{
   name: 'computer',
-  description: 'See and control the person\'s Mac (main display): take a screenshot, click, type, press keys, scroll, open an app or list the open apps. '
-    + 'x and y are pixels in the latest screenshot. The app is brought to the front before each action. Clicks and scrolls go to the app under the pointer '
-    + '(never Clickwhisper itself); typing and keys go to the app used last.',
+  description: 'See and control apps on the person\'s Mac: take a screenshot, click, type, press keys, scroll, open an app or list the open apps. '
+    + 'Like the Claude app it works in the background: after open_app or a first action, a screenshot shows only that app\'s window (even behind '
+    + 'other windows), and clicks, typing and keys go straight to that app without bringing it forward. x and y are pixels in the latest screenshot.',
   schema: {
     type: 'object',
     properties: {
@@ -175,6 +195,8 @@ export const macTools: ToolDef[] = [{
       direction: { type: 'string', enum: ['up', 'down', 'left', 'right'], description: 'scroll: default down.' },
       amount: { type: 'integer', description: 'scroll: lines, 1-20, default 3.' },
       name: { type: 'string', description: 'open_app: the app name, e.g. "Finder" or "Notes".' },
+      screen: { type: 'boolean', description: 'screenshot: true for the whole main display instead of the window of the app in use.' },
+      foreground: { type: 'boolean', description: 'click/type/key/scroll/open_app: true brings the app forward first. Only when the same action did nothing in the background.' },
     },
     required: ['action'],
   },
@@ -183,6 +205,7 @@ export const macTools: ToolDef[] = [{
   note: 'You can see and control the person\'s Mac with the computer tool. Take a screenshot first, then act one small step at a time '
     + '(click, type, key, scroll, open_app) and take a new screenshot to check each result. The person approves each app before you use it. '
     + 'Prefer the keyboard when the app takes it: e.g. in Calculator type "10+332=" in one step instead of clicking each button. '
+    + 'If a screenshot shows an action did nothing, do it once more with foreground: true. '
     + 'Never type passwords, make payments or change security or privacy settings: leave those to the person and tell them what to do.',
   available: () => process.platform === 'darwin' && !store.shot,
   run,

@@ -3,6 +3,11 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.5.0
+
+- Use the Mac works in the background, like the Claude app: once an app is in use, screenshots show only its window (even behind other windows), and clicks, typing, keys and scrolling go straight to that app without bringing it forward. open_app starts an app without bringing it forward.
+- `screen: true` takes the whole display; `foreground: true` is a fallback for apps that ignore events in the background (it brings the app forward and types through System Events).
+
 ## app 0.4.11
 
 - Use the Mac: before a screenshot, the app in use comes forward again, so the model can check its result even after Clickwhisper was brought to the front.

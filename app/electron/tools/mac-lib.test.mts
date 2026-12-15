@@ -1,7 +1,7 @@
 // Self-check: node --no-warnings electron/tools/mac-lib.test.mts
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { appScript, findAppScript, systemTypeScript, clickScript, describe, keyScript, parseArgs, parseCombo, parseSize, scrollScript, toPoints, typeScript } from './mac-lib.ts';
+import { appScript, findAppScript, systemTypeScript, windowScript, runningScript, clickScript, describe, keyScript, parseArgs, parseCombo, parseSize, scrollScript, toPoints, typeScript } from './mac-lib.ts';
 
 /** Runs a JXA script in Node against a fake $ that records the CoreGraphics calls. */
 function runJxa(src: string, extra: Record<string, unknown> = {}) {
@@ -112,5 +112,35 @@ assert.equal(runJxa(findAppScript('x"); $.Evil(); ("'), fs({ isNil: () => true }
   assert.equal(v, 'ok');
   assert.deepEqual(log, [['k', '10+392='], ['c', 36], ['k', 'x"); $.Evil(); ("'], ['c', 48], ['k', 'z']]);
 }
+
+// Background: with a pid, every event goes to that app (CGEventPostToPid) and the pointer is not moved.
+{
+  const names = (c: any[][]) => c.map((x) => x[0]);
+  const click = runJxa(clickScript({ x: 10, y: 20 }, 'left', 321)).calls;
+  assert.ok(!names(click).includes('CGEventPost'));
+  assert.deepEqual(click.filter((c) => c[0] === 'CGEventPostToPid').map((c) => c[1]), [321, 321]);   // down, up; no move
+  assert.deepEqual(click.filter((c) => c[0] === 'CGEventCreateMouseEvent').map((c) => c[2]), [1, 2]);
+  for (const src of [typeScript('ab', 321), keyScript(8, 0x100000, 321), scrollScript({ x: 1, y: 1 }, 'down', 2, 321)]) {
+    const c = runJxa(src).calls;
+    assert.ok(!names(c).includes('CGEventPost') && names(c).includes('CGEventPostToPid'));
+  }
+  // Without a pid, as before: to the whole session.
+  assert.ok(!names(runJxa(typeScript('ab')).calls).includes('CGEventPostToPid'));
+}
+
+// The app's main window: its largest normal window; nothing when it has none.
+{
+  const wins = [
+    box(12, 'Calculator', 50, 500, 300, 400), box(12, 'Calculator', 0, 0, 20, 20), box(12, 'Calculator', 0, 0, 2000, 30, 25),
+    { ...box(11, 'Notes', 0, 0, 900, 900), kCGWindowNumber: 5 },
+  ].map((w, i) => ({ kCGWindowNumber: 100 + i, ...w }));
+  const win = (pid: number) => JSON.parse(runJxa(windowScript(pid), { CGWindowListCopyWindowInfo: () => wins }).value);
+  assert.deepEqual(win(12), { id: 100, x: 50, y: 500, w: 300, h: 400 });
+  assert.equal(win(99), null);
+  const run2 = (list: any) => JSON.parse(runJxa(runningScript('com.apple.calculator'), { NSRunningApplication: { runningApplicationsWithBundleIdentifier: () => list } }).value);
+  assert.deepEqual(run2({ count: 1, objectAtIndex: () => ({ localizedName: 'Αριθμομηχανή', processIdentifier: 12 }) }), { name: 'Αριθμομηχανή', bundle: 'com.apple.calculator', pid: 12 });
+  assert.equal(run2({ count: 0 }), null);
+}
+assert.deepEqual(parseArgs({ action: 'screenshot', screen: true }), { action: 'screenshot', screen: true });
 
 console.log('mac-lib: all checks passed');
