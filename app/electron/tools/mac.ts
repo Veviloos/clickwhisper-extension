@@ -101,6 +101,9 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
     const no = await missing('screen', ctx);
     if (no) return fail(no);
     ctx.step(describe(act));
+    // The app in use comes forward first: the person's click on Allow, or on Clickwhisper, may have covered it.
+    const used = lastApp.get(ctx.chatId);
+    if (used) await bringForward(used, ctx).catch(() => {});
     return screenshot(ctx);
   }
 

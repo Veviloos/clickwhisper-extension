@@ -3,6 +3,10 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.4.11
+
+- Use the Mac: before a screenshot, the app in use comes forward again, so the model can check its result even after Clickwhisper was brought to the front.
+
 ## app 0.4.10
 
 - The progress line is red only when the last step failed, not when a step on the way failed and was fixed.
