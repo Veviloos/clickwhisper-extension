@@ -142,6 +142,8 @@ describe('native channel', () => {
     onMessage({ type: 'approval', requestId: question!.requestId, approved: true });
     await vi.waitFor(() => expect(sent.find(m => m.type === 'result')).toBeTruthy());
     expect(suggestions).toEqual([{ filename: 'clickwhisper/notes.txt', conflictAction: 'uniquify' }]);
+    // Chrome had already finished it (another extension named it): it is reported now, with its path.
+    expect(sent.find(m => m.type === 'file')).toMatchObject({ name: 'notes.txt' });
     expect(onDownload).toBeUndefined(); // the gate is gone with the task
   });
 
@@ -162,6 +164,9 @@ describe('native channel', () => {
     onMessage({ type: 'approval', requestId: question!.requestId, approved: false });
     await vi.waitFor(() => expect(cancelled).toEqual([2]));
     expect(suggestions).toEqual([undefined]);
+    // Already saved by Chrome before the No: the owner is told, nothing is sent.
+    expect(String(sent.find(m => m.type === 'step' && /said No/.test(String(m.text)))?.text)).toContain('notes.txt');
+    expect(sent.find(m => m.type === 'file')).toBeUndefined();
   });
 });
 

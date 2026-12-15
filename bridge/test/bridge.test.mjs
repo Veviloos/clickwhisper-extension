@@ -196,6 +196,21 @@ test('throttled steps: no spam, keeps the latest', async () => {
   } finally { mock.timers.reset(); }
 });
 
+test('the step that asks is shown before its question', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 100_000 });
+  try {
+    const { b, ext, texts } = setup();
+    b.ext = ext;
+    await b.handleUpdate(msg(OWNER, 'task'));
+    const id = ext.sent[0].id;
+    await b.handleExtMessage({ type: 'step', id, text: 'navigate' });
+    await b.handleExtMessage({ type: 'step', id, text: 'click' }); // held back by the throttle
+    await b.handleExtMessage({ type: 'approval_request', id, requestId: 'r1', kind: 'download', url: 'https://example.com/f.txt', detail: 'Download f.txt' });
+    const shown = texts();
+    assert.ok(shown.indexOf('▶️ click') !== -1 && shown.indexOf('▶️ click') < shown.findIndex((t) => t.startsWith('⬇️')));
+  } finally { mock.timers.reset(); }
+});
+
 test('forbidden, error, cost and screenshot are forwarded', async () => {
   const { b, calls, texts } = setup();
   await b.handleExtMessage({ type: 'forbidden', id: 't', kind: 'payment', url: 'https://shop', detail: 'checkout' });

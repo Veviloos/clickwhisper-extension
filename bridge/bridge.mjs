@@ -423,6 +423,7 @@ export class Bridge {
 
   async askApproval(m) {
     if (typeof m.requestId !== 'string' && typeof m.requestId !== 'number') return this.log('approval without requestId');
+    await this.flushStep(); // the step that asks comes first, then the question
     const tok = crypto.randomBytes(8).toString('hex');
     const a = { requestId: m.requestId, messageId: null };
     a.timer = setTimeout(() => this.resolveApproval(tok, false, true), APPROVAL_MS);

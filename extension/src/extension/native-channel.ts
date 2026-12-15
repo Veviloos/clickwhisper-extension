@@ -307,6 +307,8 @@ function onEvent(manager: RunManager, task: Task, event: PanelEvent): void {
   switch (event.type) {
     case 'tool_execution_start':
       task.steps += 1;
+      // The final "done" is no step for the owner: the result message says it.
+      if (event.row.tool === 'done') return checkLimits(manager, task);
       task.lastStep = stepText(event.row.tool, event.row.args);
       post({ type: 'step', id: task.id, text: task.lastStep });
       checkLimits(manager, task);
@@ -459,12 +461,24 @@ function watchDownloads(): void {
     downloads.set(item.id, entry);
     const source = item.finalUrl || item.url;
     const name = plainName(item.filename || source);
-    const answered = ask(task, 'download', source, `Download ${name}`).then(approved => {
+    const answered = ask(task, 'download', source, `Download ${name}`).then(async approved => {
       entry.state = approved ? 'approved' : 'declined';
-      if (approved) return suggest({ filename: `${TASK_FOLDER}/${name}`, conflictAction: 'uniquify' });
+      // Another extension's name can make Chrome finish the file without waiting for this answer.
+      const [now] = await chrome.downloads.search({ id: item.id }).catch(() => []);
+      if (approved) {
+        suggest({ filename: `${TASK_FOLDER}/${name}`, conflictAction: 'uniquify' });
+        if (now?.state === 'complete') reportFile(item.id, now.filename);
+        return;
+      }
       void chrome.downloads.cancel(item.id).catch(() => undefined);
       downloads.delete(item.id);
       suggest();
+      if (now?.state === 'complete')
+        post({
+          type: 'step',
+          id: entry.taskId,
+          text: `You said No, but Chrome had already saved ${baseName(now.filename)} in your Downloads (another extension named it). Nothing was sent.`,
+        });
     });
     task.downloadAnswers.push(answered);
   });
