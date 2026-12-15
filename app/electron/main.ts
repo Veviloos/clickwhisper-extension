@@ -182,8 +182,10 @@ ipcMain.handle('chrome:approve', (_e, tok: unknown, approved: unknown, always: u
   if (typeof tok === 'string' && tok.length <= 100) bridgeSend({ type: 'approval', tok, approved: approved === true, always: always === true });
 });
 
-const CHROME_NOTE = '\n\nYou can use the person\'s Chrome with the use_chrome tool when an answer needs the live web or a website. '
-  + 'The person sees each step and approves sites, so just use it, then answer naturally from what you found.';
+const CHROME_NOTE = '\n\nYou can use the person\'s Chrome with the use_chrome tool when a task needs a real browser: clicking, forms, '
+  + 'a logged-in account or a page that search does not cover. The person sees each step and approves sites, so just use it, '
+  + 'then answer naturally from what you found.';
+const SEARCH_NOTE = '\n\nFor facts that may have changed (weather, news, prices, opening hours), use web_search first: it is much faster than Chrome.';
 const MAX_ROUNDS = 6;
 
 /* Streaming chat: replies arrive as 'chat:event' messages; 'chat:stop' cancels. */
@@ -221,15 +223,18 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
       const c = isProvider(provider) ? conn(provider) : null;
       if (!c) throw new Error(`${PROVIDERS[provider as ProviderId]?.name ?? 'This provider'} isn’t set up. Open Settings → Providers.`);
       let tools = !!bridge;
+      let search = c.id === 'anthropic';
       const extra: unknown[] = [];
       for (let round = 0; round < MAX_ROUNDS; round++) {
-        const { url, init } = chatRequest(c, model, req.system + (tools ? CHROME_NOTE : ''), turns, tools, extra);
+        const { url, init } = chatRequest(c, model, req.system + (tools ? CHROME_NOTE : '') + (search ? SEARCH_NOTE : ''), turns, tools, extra, search);
         const res = await fetch(url, { ...init, signal: ac.signal });
         if (!res.ok) {
           const text = await res.text();
           let msg = `Request failed (${res.status}).`;
           try { msg = errorText(JSON.parse(text)); } catch { /* not JSON */ }
           // Some models (often local ones) take no tools: ask again without them.
+          // Web search may be off in the person's Anthropic Console: then ask again without it.
+          if (search && res.status === 400 && /web.?search|server.?tool/i.test(msg)) { search = false; round--; continue; }
           if (tools && res.status === 400 && /tool|function/i.test(msg)) { tools = false; round--; continue; }
           throw new Error(msg);
         }
@@ -237,6 +242,7 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
         const dec = new TextDecoder();
         let buf = '', said = '';
         const calls: (ToolCall & { index: number })[] = [];
+        const searches = new Map<number, { id: string; query: string }>();
         read: for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
@@ -246,7 +252,23 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
             const ev = deltaOf(c.id, data);
             if (ev.error) throw new Error(ev.error);
             if (ev.text) { said += ev.text; send({ text: ev.text }); }
-            if (ev.calls) addCallParts(calls, ev.calls);
+            if (ev.search) {
+              searches.set(ev.search.index, { id: ev.search.id, query: '' });
+              send({ tool: { id: `${reqId}:${ev.search.id}`, start: '', kind: 'search' } });
+            }
+            if (ev.calls) {
+              for (const p of ev.calls) { const s = searches.get(p.index); if (s && p.args) s.query += p.args; }
+              addCallParts(calls, ev.calls);
+            }
+            if (ev.searched) {
+              const s = [...searches.values()].find((x) => x.id === ev.searched!.id);
+              let query = '';
+              try { query = String(JSON.parse(s?.query || '{}').query ?? ''); } catch { /* partial */ }
+              const id = `${reqId}:${ev.searched.id}`;
+              if (query) send({ tool: { id, step: query } });
+              send({ tool: { id, done: { ok: !ev.searched.error, text: ev.searched.error ?? '', links: ev.searched.results.slice(0, 10) } } });
+            }
+            if (ev.cite) send({ cite: ev.cite });
             if (ev.done) break read;
           }
         }

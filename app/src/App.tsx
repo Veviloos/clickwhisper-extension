@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { readAll, useFileDrop } from './files';
 import { groupChats, titleFrom } from './history';
 import Markdown from './Markdown';
-import { applyTool, segments } from './tools';
+import { addSource, applyTool, segments } from './tools';
 import { ProjectPage, ProjectsList, systemFor } from './Projects';
 import { modelKey, SettingsModal, type Tab } from './Settings';
 import type { Attachment, Chat, Model, Msg, Project, Provider, Settings, ToolRun } from './types';
@@ -82,7 +82,7 @@ export default function App() {
     setChats((cs) => cs.map((c) => c.id !== s.chatId ? c : {
       ...c, updatedAt: Date.now(),
       messages: c.messages.map((m, i) => i < c.messages.length - 1 ? m
-        : { ...(ev.tool ? applyTool(m, ev.tool) : m), text: m.text + (ev.text ?? ''), streaming: !ev.done, stopped: ev.stopped || undefined, error: ev.error ?? m.error }),
+        : { ...(ev.tool ? applyTool(m, ev.tool) : ev.cite ? addSource(m, ev.cite) : m), text: m.text + (ev.text ?? ''), streaming: !ev.done, stopped: ev.stopped || undefined, error: ev.error ?? m.error }),
     }));
     if (ev.done) { streamRef.current = null; setStreaming(null); }
   }), []);
@@ -427,6 +427,12 @@ function Message({ m }: { m: Msg }) {
           ? <Markdown key={i} text={seg + (m.streaming && i === all.length - 1 ? ' ▍' : '')} />
           : <ChromeBlock key={seg.id} t={seg} live={!!m.streaming} />)}
         {(legacyError || typeof m.error === 'string') && <div className="problem">{legacyError ? m.text : m.error}</div>}
+        {!!m.sources?.length && (
+          <div className="sources">
+            <span className="muted small">{t('Sources')}</span>
+            {m.sources.map((x) => <a key={x.url} href={x.url} target="_blank" rel="noreferrer" title={x.url}>{x.title}</a>)}
+          </div>
+        )}
         {m.stopped && <div className="muted small">{t('Stopped')}</div>}
         {!m.streaming && m.text && (
           <div className="msg-actions">
@@ -452,17 +458,32 @@ function ChromeBlock({ t: r, live }: { t: ToolRun; live: boolean }) {
       <div className={'tool' + (r.done && !r.done.ok ? ' failed' : '')}>
         <button className="tool-head" onClick={() => setOpen(!open)} aria-expanded={open}>
           <span className={'tool-dot' + (running ? ' pulse' : '')} />
-          <b>{t('Use Chrome')}</b>
-          <span className="muted">· {count(r.steps.length, '1 step', '{n} steps')}{r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
+          {r.kind === 'search' ? (
+            <>
+              <b>{t(running ? 'Searching the web…' : 'Searched the web')}</b>
+              {r.steps[0] && <span className="muted">· {r.steps[0]}</span>}
+              {r.done && !r.done.ok && <span className="muted">· {t('didn’t finish')}</span>}
+            </>
+          ) : (
+            <>
+              <b>{t('Use Chrome')}</b>
+              <span className="muted">· {count(r.steps.length, '1 step', '{n} steps')}{r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
+            </>
+          )}
           <Icon d={I.chevron} size={14} />
         </button>
-        {open ? (
+        {open && r.kind === 'search' ? (
+          <div className="tool-body">
+            <ol>{(r.done?.links ?? []).map((x) => <li key={x.url}><a href={x.url} target="_blank" rel="noreferrer">{x.title}</a></li>)}</ol>
+            {r.done?.text && <div className="tool-result">{r.done.text}</div>}
+          </div>
+        ) : open ? (
           <div className="tool-body">
             <div className="tool-task">{r.task}</div>
             <ol>{r.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
             {r.done && <div className="tool-result">{r.done.text}</div>}
           </div>
-        ) : running && last ? <div className="tool-last">{last}</div> : null}
+        ) : running && last && r.kind !== 'search' ? <div className="tool-last">{last}</div> : null}
       </div>
       {live && r.ask && (
         <div className="ask" role="group" aria-label={t('Permission')}>

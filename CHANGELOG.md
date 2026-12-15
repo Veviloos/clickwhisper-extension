@@ -15,6 +15,9 @@ All notable changes to this project are written down here. The format follows
 - `app/` 0.3.0: the model can use Chrome inside a normal chat (tool `use_chrome`): a "Use Chrome · N steps" block shows
   the steps, and approvals appear as a card with Allow / Always for this site / Deny. Settings → General has a language
   choice, English or Greek.
+- `app/` 0.3.1: with Anthropic models the app searches the web itself (Anthropic's web search tool), which is much
+  faster than Chrome for facts like weather or news. The search shows as a block with its results, and the sources the
+  answer cites are listed under it. If web search is off in the Anthropic Console, the app asks again without it.
 - Bridge: a second socket, `run/app.sock`, for the Mac app. Its tasks, steps and approvals go to the app only.
 
 ### Changed

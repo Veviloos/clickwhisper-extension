@@ -1,10 +1,10 @@
 import { t as tr } from './i18n.ts';
-import type { Msg, ToolEvent, ToolRun } from './types';
+import type { Msg, Source, ToolEvent, ToolRun } from './types';
 
 /** Applies one Chrome tool event to the reply that is streaming. */
 export function applyTool(m: Msg, ev: ToolEvent): Msg {
   const tools = m.tools ?? [];
-  if (ev.start !== undefined) return { ...m, tools: [...tools, { id: ev.id, task: ev.start, at: m.text.length, steps: [] }] };
+  if (ev.start !== undefined) return { ...m, tools: [...tools, { id: ev.id, task: ev.start, at: m.text.length, steps: [], ...(ev.kind ? { kind: ev.kind } : {}) }] };
   return {
     ...m,
     tools: tools.map((t): ToolRun => {
@@ -21,6 +21,10 @@ export function applyTool(m: Msg, ev: ToolEvent): Msg {
     }),
   };
 }
+
+/** Adds a source the reply cites, once per address. */
+export const addSource = (m: Msg, s: Source): Msg =>
+  m.sources?.some((x) => x.url === s.url) ? m : { ...m, sources: [...(m.sources ?? []), s] };
 
 /** The reply's text cut at the places where Chrome tasks ran, in order. */
 export function segments(m: Msg): (string | ToolRun)[] {

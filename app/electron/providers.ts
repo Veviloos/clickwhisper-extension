@@ -45,7 +45,7 @@ const CHROME_TOOL = {
  * extra: native messages from earlier tool rounds of this reply (see toolTurn), sent after the turns.
  * tools: offer use_chrome.
  */
-export function chatRequest(c: Conn, model: string, system: string, turns: Turn[], tools = false, extra: unknown[] = []) {
+export function chatRequest(c: Conn, model: string, system: string, turns: Turn[], tools = false, extra: unknown[] = [], search = false) {
   let body: unknown;
   if (c.id === 'anthropic') {
     const messages = turns.map((t) => ({
@@ -59,7 +59,11 @@ export function chatRequest(c: Conn, model: string, system: string, turns: Turn[
     }));
     body = {
       model, max_tokens: 8192, stream: true, ...(system ? { system } : {}), messages: [...messages, ...extra],
-      ...(tools ? { tools: [{ name: CHROME_TOOL.name, description: CHROME_TOOL.description, input_schema: CHROME_TOOL.schema }] } : {}),
+      ...(tools || search ? { tools: [
+        ...(tools ? [{ name: CHROME_TOOL.name, description: CHROME_TOOL.description, input_schema: CHROME_TOOL.schema }] : []),
+        // Anthropic runs the search itself and streams the results back in the same reply.
+        ...(search ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }] : []),
+      ] } : {}),
     };
   } else {
     const messages = [
@@ -112,7 +116,12 @@ export function sseData(buffer: string) {
 
 /** A piece of a tool call: `index` says which call it belongs to; id and name come first, args in pieces. */
 export type CallPart = { index: number; id?: string; name?: string; args?: string };
-export type Delta = { text?: string; error?: string; done?: boolean; calls?: CallPart[] };
+export type Source = { url: string; title: string };
+export type Delta = {
+  text?: string; error?: string; done?: boolean; calls?: CallPart[];
+  /** Anthropic web search: started (index of its block), finished (results), or a source the text cites. */
+  search?: { index: number; id: string }; searched?: { id: string; results: Source[]; error?: string }; cite?: Source;
+};
 
 export function deltaOf(id: ProviderId, data: string): Delta {
   if (data === '[DONE]') return { done: true };
@@ -125,6 +134,19 @@ export function deltaOf(id: ProviderId, data: string): Delta {
       return { calls: [{ index: j.index, id: j.content_block.id, name: j.content_block.name }] };
     }
     if (j.type === 'content_block_delta' && j.delta?.type === 'input_json_delta') return { calls: [{ index: j.index, args: j.delta.partial_json }] };
+    const b = j.content_block;
+    if (j.type === 'content_block_start' && b?.type === 'server_tool_use' && b.name === 'web_search') return { search: { index: j.index, id: String(b.id) } };
+    if (j.type === 'content_block_start' && b?.type === 'web_search_tool_result') {
+      const list = Array.isArray(b.content) ? b.content : [];
+      return { searched: {
+        id: String(b.tool_use_id),
+        results: list.filter((r: any) => r?.type === 'web_search_result' && typeof r.url === 'string').map((r: any) => ({ url: r.url, title: String(r.title ?? r.url) })),
+        ...(Array.isArray(b.content) ? {} : { error: String(b.content?.error_code ?? 'search failed') }),
+      } };
+    }
+    if (j.type === 'content_block_delta' && j.delta?.type === 'citations_delta' && typeof j.delta.citation?.url === 'string') {
+      return { cite: { url: j.delta.citation.url, title: String(j.delta.citation.title ?? j.delta.citation.url) } };
+    }
     return j.type === 'message_stop' ? { done: true } : {};
   }
   const d = j.choices?.[0]?.delta;
@@ -142,6 +164,7 @@ export function deltaOf(id: ProviderId, data: string): Delta {
 export function addCallParts(calls: (ToolCall & { index: number })[], parts: CallPart[]) {
   for (const p of parts) {
     let c = calls.find((x) => x.index === p.index);
+    if (!c && !p.id && !p.name) continue; // input of a block that is not ours (Anthropic's own web search)
     if (!c) calls.push(c = { index: p.index, id: '', name: '', args: '' });
     if (p.id) c.id = p.id;
     if (p.name) c.name += p.name;

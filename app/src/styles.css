@@ -131,6 +131,10 @@ input, textarea { font: inherit; color: inherit; }
 .tool-task { color: var(--text); margin-bottom: 6px; }
 .tool-body ol { margin: 0; padding-left: 18px; }
 .tool-result { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); white-space: pre-wrap; }
+.tool-body a, .sources a { color: var(--accent); text-decoration: none; }
+.tool-body a:hover, .sources a:hover { text-decoration: underline; }
+.sources { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; margin-top: 10px; font-size: 13px; }
+.sources a { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ask { margin: 10px 0; padding: 14px 16px; border: 1.5px solid var(--accent); border-radius: 12px; background: var(--accent-soft); max-width: 560px; }
 .ask p { margin: 6px 0 12px; color: var(--muted); white-space: pre-wrap; }
 .ask-btns { display: flex; gap: 8px; flex-wrap: wrap; }

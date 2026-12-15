@@ -83,5 +83,6 @@ Bridge → app:
 | `{type:"result", ref, ok, text, cost}` | Ends the task. |
 | `{type:"file", ref, name, where}` | A file the task saved, after its `result`. |
 
-In the app, the model gets one tool, `use_chrome({task})`, when the bridge is running. Steps show in the chat as a
+In the app, the model gets the tool `use_chrome({task})` when the bridge is running (and, with Anthropic models,
+Anthropic's own `web_search`, which does not go through the bridge). Steps show in the chat as a
 "Use Chrome" block, and approvals as a card with Allow / Always for this site / Deny.

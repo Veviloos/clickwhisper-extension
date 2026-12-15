@@ -57,4 +57,15 @@ const withTools = JSON.parse(chatRequest({ id: 'openai', base: 'https://o/v1', k
 assert.equal(withTools.tools[0].function.name, 'use_chrome');
 assert.equal(withTools.messages.length, 3);
 assert.equal(JSON.parse(a.init.body).tools, undefined);
+// Anthropic web search: its blocks are reported, its input is not taken for a call of ours.
+const ws: any[] = [];
+assert.deepEqual(deltaOf('anthropic', '{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"s1","name":"web_search"}}'), { search: { index: 0, id: 's1' } });
+addCallParts(ws, deltaOf('anthropic', '{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\\"query\\":\\"x\\"}"}}').calls!);
+assert.deepEqual(ws, []);
+assert.deepEqual(deltaOf('anthropic', '{"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"s1","content":[{"type":"web_search_result","url":"https://a.b","title":"A"}]}}').searched,
+  { id: 's1', results: [{ url: 'https://a.b', title: 'A' }] });
+assert.equal(deltaOf('anthropic', '{"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"s1","content":{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}}}').searched!.error, 'max_uses_exceeded');
+assert.deepEqual(deltaOf('anthropic', '{"type":"content_block_delta","index":2,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","url":"https://a.b","title":"A"}}}'), { cite: { url: 'https://a.b', title: 'A' } });
+const sr = JSON.parse(chatRequest({ id: 'anthropic', base: 'https://x/v1', key: 'k' }, 'm', '', [{ role: 'user', content: 'hi' }], true, [], true).init.body);
+assert.deepEqual(sr.tools.map((t: any) => t.name), ['use_chrome', 'web_search']);
 console.log('providers self-check ok');
