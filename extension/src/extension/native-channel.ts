@@ -56,6 +56,8 @@ interface Task {
   usage: Map<string, Usage>;
   timer: ReturnType<typeof setInterval>;
   ended: boolean;
+  /** Download questions still open: the run's end waits for them, so the answer still counts. */
+  downloadAnswers: Promise<void>[];
 }
 
 let port: chrome.runtime.Port | null = null;
@@ -207,6 +209,7 @@ async function startTask(manager: RunManager, m: Record<string, unknown>): Promi
     lastAnswer: '',
     lastError: '',
     handled: new Set(),
+    downloadAnswers: [],
     usage: new Map(),
     timer: setInterval(() => checkLimits(manager, task), 5_000),
     ended: false,
@@ -368,6 +371,8 @@ async function finish(manager: RunManager, task: Task, status: string, reason?: 
   if (task.ended) return;
   task.ended = true;
   clearInterval(task.timer);
+  // A run that ends normally waits for its open download questions (the bridge answers No after 10 minutes).
+  if (!task.stopReason) await Promise.all(task.downloadAnswers);
   for (const resolve of waiting.values()) resolve(false);
   waiting.clear();
   manager.external.delete(task.conversationId);
@@ -445,7 +450,7 @@ function watchDownloads(): void {
     // onDeterminingFilename would hold it, but conflicts with downloads.ts's own naming listener.
     void chrome.downloads.pause(item.id).catch(() => undefined);
     const source = item.finalUrl || item.url;
-    void ask(task, 'download', source, `Download ${baseName(item.filename) || source}`).then(async approved => {
+    const answered = ask(task, 'download', source, `Download ${baseName(item.filename) || source}`).then(async approved => {
       entry.state = approved ? 'approved' : 'declined';
       const [now] = await chrome.downloads.search({ id: item.id }).catch(() => []);
       if (approved) {
@@ -453,14 +458,16 @@ function watchDownloads(): void {
         else await chrome.downloads.resume(item.id).catch(() => undefined);
       } else {
         await chrome.downloads.cancel(item.id).catch(() => undefined);
+        // A small file can be on disk before the pause lands. It is not sent; say where it is, so nothing is hidden.
         if (now?.state === 'complete')
           post({
             type: 'step',
             id: entry.taskId,
-            text: 'The download had finished before the answer; it was not sent.',
+            text: `Declined: the file was not sent, but it had already been saved as ${baseName(now.filename)} in your downloads.`,
           });
       }
     });
+    task.downloadAnswers.push(answered);
   });
   chrome.downloads.onChanged.addListener(delta => {
     if (delta.state?.current !== 'complete') return;

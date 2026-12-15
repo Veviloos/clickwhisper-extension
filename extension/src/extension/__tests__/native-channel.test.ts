@@ -19,6 +19,7 @@ type Listener = (m: unknown) => void;
 const sent: Array<Record<string, unknown>> = [];
 let onMessage: Listener = () => undefined;
 let store: Record<string, unknown> = {};
+let onDownload: (item: unknown) => void = () => undefined;
 const removed: number[] = [];
 
 function fakeChrome() {
@@ -43,7 +44,14 @@ function fakeChrome() {
       update: async () => undefined,
       remove: async (tabId: number) => void removed.push(tabId),
     },
-    downloads: { onCreated: { addListener: () => undefined }, onChanged: { addListener: () => undefined } },
+    downloads: {
+      onCreated: { addListener: (l: (item: unknown) => void) => (onDownload = l) },
+      onChanged: { addListener: () => undefined },
+      pause: async () => undefined,
+      resume: async () => undefined,
+      cancel: async () => undefined,
+      search: async () => [{ state: 'complete', filename: '/Users/u/Downloads/notes.txt' }],
+    },
   };
 }
 
@@ -98,6 +106,33 @@ describe('native channel', () => {
     expect(removed).toEqual([5]);
     // This task is the one the next task closes.
     expect(store['ba.lastTask']).toEqual({ conversationId: 'conv-1', tabId: 7 });
+  });
+
+  it('a run that ends while a download question is open waits for the answer, then sends the file', async () => {
+    const { listenForBridge } = await import('../native-channel');
+    let sink: ((e: unknown) => void) | undefined;
+    const manager = {
+      external: new Map(),
+      scope: { add: async () => undefined, release: async () => undefined },
+      handle: vi.fn(async (c: { sink: (e: unknown) => void }) => void (sink = c.sink)),
+    };
+    listenForBridge(manager as never);
+    onMessage({ type: 'task', id: 'd', text: 'download it', model: 'sonnet', limits: {}, allowlist: [] });
+    await vi.waitFor(() => expect(sent.find(m => m.type === 'started')).toBeTruthy());
+
+    onDownload({ id: 1, url: 'https://example.com/notes.txt', filename: '' });
+    const question = sent.find(m => m.type === 'approval_request');
+    expect(question).toMatchObject({ kind: 'download' });
+
+    sink!({ type: 'run_status', status: 'done' });
+    await flush();
+    expect(sent.find(m => m.type === 'result')).toBeUndefined();
+
+    onMessage({ type: 'approval', requestId: question!.requestId, approved: true });
+    await vi.waitFor(() => expect(sent.find(m => m.type === 'result')).toBeTruthy());
+    const file = sent.findIndex(m => m.type === 'file');
+    expect(sent[file]).toMatchObject({ name: 'notes.txt' });
+    expect(file).toBeLessThan(sent.findIndex(m => m.type === 'result'));
   });
 });
 
