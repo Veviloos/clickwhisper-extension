@@ -121,7 +121,10 @@ name`;
 }
 
 export const listAppsScript = `ObjC.import('AppKit');
-JSON.stringify(ObjC.unwrap($.NSWorkspace.sharedWorkspace.runningApplications).filter((a) => a.activationPolicy === 0).map((a) => a.localizedName.js))`;
+// JXA hands activationPolicy back as a string ("0"), so it is compared as a number (checked on a real Mac).
+const list = $.NSWorkspace.sharedWorkspace.runningApplications, names = [];
+for (let i = 0; i < list.count; i++) { const a = list.objectAtIndex(i); if (Number(a.activationPolicy) === 0) names.push(ObjC.unwrap(a.localizedName)); }
+JSON.stringify(names)`;
 
 export const requestScreenScript = `ObjC.import('CoreGraphics'); try { $.CGRequestScreenCaptureAccess(); } catch (e) {} 'ok'`;
 

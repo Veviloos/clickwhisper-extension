@@ -76,11 +76,12 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
     return ok(`Open apps: ${(JSON.parse(await jxa(listAppsScript, ctx)) as string[]).join(', ')}`);
   }
   if (act.action === 'screenshot') {
-    const no = await missing('screen', ctx);
-    if (no) return fail(no);
+    // Like the Claude app: the person is asked first; macOS's own permission is checked after.
     if (!await allow(ctx, 'screen', { t: 'Allow Clickwhisper to see your screen?' }, 'Take screenshots of the main display to see what is on it.')) {
       return fail('The person did not allow seeing the screen. Do not try again unless they ask.');
     }
+    const no = await missing('screen', ctx);
+    if (no) return fail(no);
     ctx.step(describe(act));
     return screenshot(ctx);
   }
@@ -93,15 +94,15 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
     if (!p) return fail(`x and y must be inside the latest screenshot (${shot.w}x${shot.h} pixels).`);
     point = p;
   }
-  if (act.action !== 'open_app') {
-    const no = await missing('input', ctx);
-    if (no) return fail(no);
-  }
   // Clicks and scrolls go to the app under the pointer; typing and keys to the frontmost app.
   const app = act.action === 'open_app' ? act.name : (await jxa(appScript(point), ctx)) || 'an unknown app';
   const desc = describe(act, app);
   if (!await allow(ctx, `app:${app}`, { t: 'Allow Clickwhisper to use {name}?', name: app }, desc)) {
     return fail(`The person did not allow using ${app}. Do not try again unless they ask.`);
+  }
+  if (act.action !== 'open_app') {
+    const no = await missing('input', ctx);
+    if (no) return fail(no);
   }
   ctx.step(desc);
   if (act.action === 'open_app') await exec('/usr/bin/open', ['-a', act.name], ctx);
