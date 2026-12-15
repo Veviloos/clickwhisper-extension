@@ -1,6 +1,8 @@
-// Links to the Nanobrowser website. The tag names only the place in the extension the link is on, so the site can
-// count the visits that came from the extension; it carries no identifier.
+// Modified by Clickwhisper contributors, 2026: links go to this project's repository, not to the original website.
 
-/** A page of the website (`/docs` is the help pages), tagged with the place that links to it. */
-export const websiteUrl = (path: '/' | '/docs', place: 'side-panel' | 'settings' | 'about') =>
-  `https://nanobrowser.ai${path}?utm_source=nanobrowser-extension&utm_medium=${place}`;
+/** This project's repository. */
+export const REPO_URL = 'https://github.com/Veviloos/clickwhisper';
+
+/** The project's page (`/docs` is the README's help). The place is kept for the callers; nothing is tracked. */
+export const websiteUrl = (path: '/' | '/docs', _place: 'side-panel' | 'settings' | 'about') =>
+  path === '/docs' ? `${REPO_URL}#readme` : REPO_URL;

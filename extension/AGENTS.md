@@ -1,3 +1,5 @@
+<!-- Note from Clickwhisper contributors, 2026: this is the original project's guide for coding assistants, kept as it was. Where it mentions analytics, the store rating card, the release process or the file guard, it describes Nanobrowser, not this fork. See README.md. -->
+
 # AGENTS.md
 
 This file provides guidance to AI coding assistants (e.g., Claude Code, GitHub Copilot, Cursor) when working with this repository.

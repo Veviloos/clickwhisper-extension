@@ -1,3 +1,4 @@
+// Modified by Clickwhisper contributors, 2026: both analytics switches default to off (telemetry is removed anyway).
 // Settings, provider configurations and API keys in chrome.storage.local. Keys sit under a key of their own: they
 // are never exported and never logged.
 import type { ProviderKind } from '../llm/providers';
@@ -54,8 +55,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoNoticeShown: false,
   agentTabsOnEnd: 'ask',
   onboarded: false,
-  analyticsPing: true,
-  analyticsStats: true,
+  analyticsPing: false,
+  analyticsStats: false,
   pageBorder: true,
 };
 

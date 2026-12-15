@@ -1,3 +1,5 @@
+// Modified by Clickwhisper contributors, 2026: Greek and German vocabulary added (matched anywhere in the name, like the
+// Chinese), and "upload" as submission vocabulary.
 // The sensitivity classifier: deterministic, from the accessible name and structural facts.
 // It answers what the action will do; for forms, whether it will submit one. It follows the ideas of huashu-chrome's
 // payment gate (vocabulary, and a money amount next to a generic confirmation label), written independently, and is
@@ -8,7 +10,10 @@ import type { SensitiveCategory } from '../../protocol/results';
 import type { FormFacts } from '../../probe';
 import { quote } from '../text';
 
-/** Builds a case-insensitive matcher: English phrases match on word boundaries, Chinese phrases anywhere. */
+/**
+ * Builds a case-insensitive matcher: English phrases match on word boundaries, the others (Chinese, and Greek and German
+ * stems, written with and without accents since capitals drop them) anywhere.
+ */
 function vocabulary(english: string[], chinese: string[]): RegExp {
   const words = english.map(w => w.trim().split(/\s+/).join('\\s*'));
   return new RegExp(`\\b(?:${words.join('|')})\\b|${chinese.join('|')}`, 'i');
@@ -37,7 +42,11 @@ export const PAY_WORDS = vocabulary(
     'transfer money',
     'top up',
   ],
-  ['付款', '支付', '购买', '下单', '结账', '结算', '充值', '订阅', '转账', '捐款'],
+  [
+    ...['付款', '支付', '购买', '下单', '结账', '结算', '充值', '订阅', '转账', '捐款'],
+    ...['πληρωμ', 'πληρώσ', 'πληρωσ', 'ολοκλήρωση αγοράς', 'ολοκληρωση αγορας', 'αγορά τώρα', 'αγορα τωρα'],
+    ...['bezahlen', 'jetzt kaufen', 'zur kasse', 'kostenpflichtig', 'zahlungspflichtig'],
+  ],
 );
 export const DELETE_WORDS = vocabulary(
   [
@@ -57,7 +66,11 @@ export const DELETE_WORDS = vocabulary(
     'cancel order',
     'close account',
   ],
-  ['删除', '移除', '清空', '注销', '取消订阅'],
+  [
+    ...['删除', '移除', '清空', '注销', '取消订阅'],
+    ...['διαγραφ', 'διαγράφ', 'διάγραψ', 'διαγράψ', 'διαγραψ', 'αφαίρεσ', 'αφαιρεσ', 'κατάργησ', 'καταργησ'],
+    ...['löschen', 'loeschen', 'entfernen', 'kündigen', 'kuendigen'],
+  ],
 );
 export const SUBMIT_WORDS = vocabulary(
   [
@@ -74,15 +87,25 @@ export const SUBMIT_WORDS = vocabulary(
     'create',
     'approve',
     'reject',
+    'upload',
   ],
-  ['提交', '发送', '发布', '确认', '保存', '更新', '创建', '批准', '拒绝', '驳回'],
+  [
+    ...['提交', '发送', '发布', '确认', '保存', '更新', '创建', '批准', '拒绝', '驳回'],
+    ...['αποστολ', 'αποστείλ', 'αποστειλ', 'στείλ', 'στειλ', 'υποβολ', 'υποβάλ', 'υποβαλ', 'δημοσίευσ', 'δημοσιευσ'],
+    ...['επιβεβαίωσ', 'επιβεβαιωσ', 'αποθήκευσ', 'αποθηκευσ', 'εγγραφ', 'καταχώρ', 'καταχωρ', 'ανέβασ', 'ανεβασ'],
+    ...['senden', 'abschicken', 'speichern', 'bestätigen', 'veröffentlichen', 'registrieren', 'hochladen'],
+  ],
 );
 /** A cookie banner's refusal ("Reject all", "Reject cookies"), which is not a write although "reject" is. */
 export const COOKIE_REJECT = /cookie|^reject\s+all$|^(?:拒绝所有|全部拒绝|拒绝全部)$/i;
 /** Granting access: protected, like a payment. */
 export const GRANT_WORDS = vocabulary(
   ['authorize', 'authorise', 'allow access', 'grant access', 'give access'],
-  ['授权', '允许访问', '授予访问'],
+  [
+    ...['授权', '允许访问', '授予访问'],
+    ...['εξουσιοδότ', 'εξουσιοδοτ', 'παραχώρηση πρόσβασης', 'παραχωρηση προσβασης'],
+    ...['autorisieren', 'zugriff erlauben', 'zugriff gewähren'],
+  ],
 );
 /** An affirmative label, which grants access on a consent page; "Allow" alone elsewhere is a cookie banner's. */
 export const AFFIRMATIVE = /^(?:allow|continue|accept|approve|agree|yes|允许|继续|接受|同意|批准)(?:\b|$)/i;

@@ -1,3 +1,4 @@
+// Modified by Clickwhisper contributors, 2026: OpenRouter's app headers name this project.
 // Provider factories, ported from the current Nanobrowser's src/background/llm/providers.ts and reduced to the
 // providers of the first release. The loop runs tools itself, so a model handle is only a model, its call settings and
 // its provider options.
@@ -219,7 +220,7 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
         apiKey: apiKey || kind,
         baseURL: openAICompatibleBaseUrl(kind, spec.baseUrl),
         ...(kind === 'openrouter'
-          ? { headers: { 'HTTP-Referer': 'https://nanobrowser.ai', 'X-Title': 'Nanobrowser' } }
+          ? { headers: { 'HTTP-Referer': 'https://github.com/Veviloos/clickwhisper', 'X-Title': 'Clickwhisper' } }
           : {}),
         // OpenRouter reports a request's cost in its usage when asked.
         fetch: accounting?.fetch ?? fetch,

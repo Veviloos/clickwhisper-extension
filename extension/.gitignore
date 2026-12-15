@@ -14,3 +14,11 @@ coverage
 .nanobrowser
 # Measurement runs write raw data here
 fixtures/.results
+# Clickwhisper: never commit keys or secrets (the extension's private key, API keys, tokens).
+*.pem
+*.key
+*.crx
+*.p12
+secrets/
+.env.*
+extension-key*

@@ -1,3 +1,4 @@
+// Modified by Clickwhisper contributors, 2026: exported conversations name this project.
 // Export as Markdown: a conversation, built from the stored branch. Each run's steps are given in brief, by the first
 // line of each call's result, the layer's own line where page strings are quoted, so no typed value is written.
 import type { Conversation, Entry } from '@src/store/types';
@@ -33,7 +34,7 @@ export function conversationMarkdown(conversation: Conversation, branch: Entry[]
   const lines = [
     `# ${conversation.title || 'Conversation'}`,
     '',
-    `_Exported from Nanobrowser on ${stamp(now.toISOString())}._`,
+    `_Exported from Clickwhisper on ${stamp(now.toISOString())}._`,
     '',
   ];
   // The page read when a run began goes with the run's first steps, as in the panel.
@@ -50,7 +51,7 @@ export function conversationMarkdown(conversation: Conversation, branch: Entry[]
       const rows = runRows(e.tools, opened);
       opened = undefined;
       if (rows.length) lines.push('Steps:', ...steps(rows), '');
-      if (e.text) lines.push(`## Nanobrowser · ${stamp(e.at)}`, '', e.text, '');
+      if (e.text) lines.push(`## Clickwhisper · ${stamp(e.at)}`, '', e.text, '');
     } else if (e.kind === 'notice') {
       lines.push(`> ${e.text}`, '');
     } else if (e.kind === 'download') {

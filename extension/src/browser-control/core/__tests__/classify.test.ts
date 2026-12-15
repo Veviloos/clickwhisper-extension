@@ -1,3 +1,4 @@
+// Modified by Clickwhisper contributors, 2026: tests for the Greek and German vocabulary.
 import { describe, expect, it } from 'vitest';
 import type { FormFacts } from '../../probe';
 import { classify, enterSubmits } from '../interaction/classify';
@@ -192,5 +193,36 @@ describe('enrichments', () => {
 
   it('Enter in a form whose default button is "Create" submits it', () => {
     expect(enter({ form: form({ defaultButton: { name: 'Create', disabled: false } }) })).toBe('submit');
+  });
+});
+
+// Added by Clickwhisper contributors, 2026: Greek and German vocabulary, and "upload".
+describe('Greek and German vocabulary', () => {
+  it('asks for sending, submitting, saving and uploading, with and without accents', () => {
+    for (const name of [
+      'Αποστολή',
+      'ΑΠΟΣΤΟΛΗ',
+      'Στείλε',
+      'Υποβολή',
+      'Αποθήκευση',
+      'Ανέβασμα αρχείου',
+      'Absenden',
+      'Upload',
+    ])
+      expect(activate(name), name).toBe('submit');
+  });
+  it('asks for deleting', () => {
+    for (const name of ['Διαγραφή', 'ΔΙΑΓΡΑΨΤΕ', 'Διάγραψε', 'Löschen', 'Konto kündigen'])
+      expect(activate(name), name).toBe('delete');
+  });
+  it('treats payments and access grants as the user’s step', () => {
+    for (const name of ['Πληρωμή', 'ΠΛΗΡΩΣΤΕ', 'Ολοκλήρωση αγοράς', 'Jetzt kaufen', 'Zahlungspflichtig bestellen'])
+      expect(activate(name), name).toBe('pay');
+    expect(activate('Εξουσιοδότηση')).toBe('grant');
+    expect(activate('Zugriff erlauben')).toBe('grant');
+  });
+  it('leaves plain navigation alone', () => {
+    for (const name of ['Αρχική', 'Επόμενη σελίδα', 'Startseite', 'Mehr lesen'])
+      expect(activate(name), name).toBeNull();
   });
 });

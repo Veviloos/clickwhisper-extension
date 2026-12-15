@@ -1,0 +1,16 @@
+Clickwhisper (name set in project.config.ts)
+Copyright 2026 Clickwhisper contributors
+
+This product is a modified version of Nanobrowser
+(https://github.com/nanobrowser/nanobrowser), licensed under the Apache License,
+Version 2.0. Nanobrowser is the work of its own authors and contributors; their
+copyright notices in the source files are kept unchanged.
+
+The original project did not ship a NOTICE file. This file was added by the
+Clickwhisper contributors to state the origin of the code, as section 4 of the
+Apache License asks for modified works. Modified files carry a line
+"Modified by Clickwhisper contributors, 2026: ..." at the top; new files carry
+their own Apache-2.0 header.
+
+"Nanobrowser" and its logo belong to their owners. This project is not
+affiliated with or endorsed by the Nanobrowser project.

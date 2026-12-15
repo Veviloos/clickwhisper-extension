@@ -1,3 +1,5 @@
+// Modified by Clickwhisper contributors, 2026: no uninstall page (no request to Google Forms), and the bridge's native
+// messaging channel (native-channel.ts).
 // The product's wiring in the service worker. Listener registration stays synchronous at worker start.
 import './panel';
 import { addFirstShortcuts } from './first-run';
@@ -6,7 +8,7 @@ import { RunManager } from './run-manager';
 import { listenForSelections } from './selection';
 import { upgradeFromOldVersion } from './upgrade';
 import { analyticsReady, listenForSwitches, recordInstall } from './analytics';
-import { setUninstallPage } from './uninstall';
+import { listenForBridge } from './native-channel';
 import { openWhatsNew } from '@src/store/whats-new';
 import { WHATS_NEW, releaseOf } from '@src/ui/whats-new';
 import { DATA_REQUEST } from '@src/ui/protocol';
@@ -51,4 +53,5 @@ void upgradeFromOldVersion().catch(error => console.error('[upgrade] move failed
 // Analytics waits for that move, then applies the old version's choice once; nothing is sent before.
 void analyticsReady();
 listenForSwitches();
-setUninstallPage();
+// Tasks from the bridge (Telegram) over native messaging.
+listenForBridge(runManager);

@@ -1,10 +1,18 @@
-import { mkdir } from 'node:fs/promises';
+// Modified by Clickwhisper contributors, 2026: the project's name from project.config.ts in the manifest and UI strings,
+// and the manifest's optional `key` from CLICKWHISPER_EXTENSION_KEY (a fixed extension ID for native messaging).
+import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig } from 'wxt';
 import react from '@vitejs/plugin-react-swc';
 import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
 import { permissionLists } from './src/ui/manifest-permissions';
+import { PROJECT_NAME, UPSTREAM_NAME } from './project.config';
+
+/** The UI strings name this project, not the original one. */
+const rename = (text: string) => text.split(UPSTREAM_NAME).join(PROJECT_NAME);
+// The public key the install script makes (base64 DER, no PEM lines); it fixes the extension ID. Never the private key.
+const extensionKey = process.env.CLICKWHISPER_EXTENSION_KEY?.trim();
 
 // The autorun build (fixtures/autorun.mjs) keeps the optional permissions required, unless it is asked to build with the
 // product's lists (WXT_PRODUCT_PERMISSIONS), to check the features without them.
@@ -20,6 +28,7 @@ export default defineConfig({
     '@src': 'src',
   },
   manifest: {
+    ...(extensionKey ? { key: extensionKey } : {}),
     // The name, description and the strings Chrome shows itself follow Chrome's language (public/_locales).
     name: '__MSG_extName__',
     description: '__MSG_extDescription__',
@@ -40,6 +49,12 @@ export default defineConfig({
     exclude: ['**/*.map'],
   },
   hooks: {
+    'build:publicAssets': async (_wxt, files) => {
+      for (const [i, file] of files.entries()) {
+        if (!file.relativeDest.startsWith('_locales/') || !('absoluteSrc' in file)) continue;
+        files[i] = { relativeDest: file.relativeDest, contents: rename(await readFile(file.absoluteSrc, 'utf8')) };
+      }
+    },
     'zip:extension:start': () => mkdir('dist-zip', { recursive: true }).then(() => {}),
     'config:resolved': wxt => {
       // WXT 0.21.4 still installs Unimport's Vite plugin with imports: false; clear its presets.
@@ -53,7 +68,14 @@ export default defineConfig({
     },
   },
   vite: env => ({
-    plugins: [react()],
+    plugins: [
+      react(),
+      {
+        name: 'project-name',
+        transform: (code: string, id: string) =>
+          /[\\/]src[\\/]ui[\\/]locales[\\/][^\\/]+\.json$/.test(id) ? rename(code) : null,
+      },
+    ],
     resolve: {
       alias: {
         // puppeteer-core 25 imports @puppeteer/browsers for the `channel` option, which is never used here.

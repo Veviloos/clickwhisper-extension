@@ -1,8 +1,10 @@
+// Modified by Clickwhisper contributors, 2026: conversations started by the bridge (ExternalRun): every write asks, the
+// task's allowlist is the navigation policy, and sites outside it ask first (guardSites).
 // The RunManager: one run per active conversation, the panel commands, run records and statuses. The worker owns the
 // run; panels are views that can close and reopen.
 import { AgentLoop, REASONING_DROPPED, STOPPED_BY_USER, STOPPED_NOTE } from '@src/agent/loop';
 import type { LoopEnd } from '@src/agent/loop';
-import type { HostPort } from '@src/agent/ports';
+import type { HostPort, LayerPort } from '@src/agent/ports';
 import type { Session, UserStepDetails } from '@src/browser-control';
 import { agentSystemPrompt } from '@src/agent/prompt';
 import { toolsForRun } from '@src/agent/tools';
@@ -67,12 +69,22 @@ import type { Sink } from './journal';
 import { livePair, ModelUnavailable, resolveModel } from './models';
 import { count, deleteKeepingChoices, noteActivity, observe, runEnded, runModel, runStarted } from './analytics';
 import { endOf } from './analytics-payload';
+import { allowPolicy, hostOf, needsSiteApproval } from './external-policy';
 
 export interface PanelConnection {
   tabId: number | null;
   conversationId: string | null;
   sink: Sink;
   unsubscribe?: () => void;
+}
+
+/**
+ * A conversation started by the bridge (native-channel.ts): every write asks, whatever the site rules say, and the
+ * agent loads only the allowlist's sites; a navigation elsewhere asks first and, approved, joins the list.
+ */
+export interface ExternalRun {
+  allowlist: string[];
+  askSite(url: string, signal?: AbortSignal): Promise<boolean>;
 }
 
 interface ActiveRun {
@@ -99,6 +111,8 @@ export class RunManager {
   #queues = new Map<string, QueuedMessage[]>();
   /** The open panels, for what goes to one tab's panel only (a selection). */
   readonly connections = new Set<PanelConnection>();
+  /** Conversations the bridge started, by conversation id. */
+  readonly external = new Map<string, ExternalRun>();
   /** Selections for a tab whose panel is not open yet, delivered when it subscribes. */
   #selections = new Map<number, Array<{ text: string; url: string; title: string }>>();
   /**
@@ -140,9 +154,8 @@ export class RunManager {
     });
     // A site the user blocks is refused in every open session at once.
     this.permissions.onBlockedChange(() => {
-      for (const session of this.#sessions.values()) {
-        void session.setUrlPolicy({ allow: [], deny: [], blocked: this.permissions.blockedSites() });
-      }
+      for (const [conversationId, session] of this.#sessions)
+        void session.setUrlPolicy(this.urlPolicyOf(conversationId));
     });
   }
 
@@ -268,13 +281,32 @@ export class RunManager {
     };
   }
 
+  /** The navigation policy of a conversation's session: an external task's allowlist, and the blocked sites. */
+  urlPolicyOf(conversationId: string): { allow: string[]; deny: string[]; blocked: string[] } {
+    const external = this.external.get(conversationId);
+    return {
+      allow: external ? allowPolicy(external.allowlist) : [],
+      deny: [],
+      blocked: this.permissions.blockedSites(),
+    };
+  }
+
+  /** The open session of a conversation, for an external task's approved sites. */
+  sessionOf(conversationId: string): Session | undefined {
+    return this.#sessions.get(conversationId);
+  }
+
   /** The conversation's layer session for a run, holding the tabs bound to it. */
   async #openSession(conversationId: string): Promise<Session> {
     const controller = await controllerReady;
     await this.permissions.ready();
     const session = createAgentSession(controller, {
-      decideWrite: question => this.permissions.decide(this.#modes.get(conversationId) ?? 'ask', question),
-      urlPolicy: { allow: [], deny: [], blocked: this.permissions.blockedSites() },
+      // An external task asks for every write: no site rule and no mode lets one run on its own.
+      decideWrite: question =>
+        this.external.has(conversationId)
+          ? { decision: 'ask', canRemember: false }
+          : this.permissions.decide(this.#modes.get(conversationId) ?? 'ask', question),
+      urlPolicy: this.urlPolicyOf(conversationId),
       // The watching rule: a tab becomes visible only while the user is on the conversation's tabs.
       reveal: () => this.scope.watching(conversationId),
       onTabJoined: (tabId, how) => {
@@ -1010,7 +1042,11 @@ export class RunManager {
     const content = String(args.content);
     let saveAs = false;
     const canSave = () => chrome.permissions.contains({ permissions: ['downloads'] }).catch(() => false);
-    if ((this.#modes.get(conversationId) ?? 'ask') === 'ask' || !(await canSave())) {
+    if (
+      this.external.has(conversationId) ||
+      (this.#modes.get(conversationId) ?? 'ask') === 'ask' ||
+      !(await canSave())
+    ) {
       const answer = await this.broker.open<'save' | 'save-as' | 'discard'>(
         conversationId,
         'save-file',
@@ -1312,7 +1348,7 @@ export class RunManager {
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,
-          layer: layerPort(session, this.border),
+          layer: guardSites(layerPort(session, this.border), conversationId, this),
           host: this.#host(conversationId, session),
           signal: controller.signal,
           emit: event => this.emit(conversationId, event),
@@ -1417,4 +1453,39 @@ async function openStartPage(tabId: number, url: string): Promise<void> {
     chrome.tabs.onUpdated.addListener(listener);
     chrome.tabs.update(tabId, { url }).catch(done);
   });
+}
+
+/**
+ * An external task's navigation: an address outside the allowlist asks first (kind "site"); approved, its host joins
+ * the task's allowlist and the session's policy. Declined, the call fails and nothing loads. Clicks that lead elsewhere
+ * are stopped by the layer's navigation policy, which holds the same list.
+ */
+export function guardSites(
+  port: LayerPort,
+  conversationId: string,
+  runs: Pick<RunManager, 'external' | 'sessionOf' | 'urlPolicyOf'>,
+): LayerPort {
+  return {
+    ...port,
+    call: async (tool, args, signal) => {
+      const external = runs.external.get(conversationId);
+      const url = typeof args.url === 'string' ? args.url : '';
+      const loads = (tool === 'navigate' || (tool === 'tabs' && args.action === 'open')) && url;
+      if (external && loads && needsSiteApproval(url, external.allowlist)) {
+        const host = hostOf(url);
+        if (!host || !(await external.askSite(url, signal))) {
+          const message = `The user did not allow ${quote(url, 200)}: it is not on the task's list of sites. Nothing was loaded.`;
+          const hint = 'Do not try to reach this site another way.';
+          return {
+            ok: false,
+            error: { code: 'USER_DECLINED', message, delivered: false, hint },
+            text: `error USER_DECLINED (nothing loaded)\n${message}\n${hint}`,
+          };
+        }
+        external.allowlist.push(host);
+        await runs.sessionOf(conversationId)?.setUrlPolicy(runs.urlPolicyOf(conversationId));
+      }
+      return port.call(tool, args, signal);
+    },
+  };
 }

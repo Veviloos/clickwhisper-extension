@@ -1,3 +1,4 @@
+// Modified by Clickwhisper contributors, 2026: telemetry removed; no destination and no network request.
 // Analytics in the worker: the start-up step that applies the old version's choice, the daily counts and the triggers
 // that send. It is the only code that writes the analytics keys. Nothing is sent before the
 // start-up step has finished, and nothing at all from a build with no destination.
@@ -33,7 +34,6 @@ import {
   PROVIDER_KINDS,
   browserOf,
   dayOf,
-  destinationOf,
   durationBucket,
   endOf,
   event,
@@ -53,7 +53,8 @@ import { upgradeFromOldVersion } from './upgrade';
 const MAX_TRIES = 3;
 const KEEP_DAYS = 7;
 
-const DESTINATION = destinationOf(import.meta.env);
+// Telemetry is off in this build: there is no destination, so nothing is ever sent (the queue is dropped).
+const DESTINATION: { url: string; key: string } | null = null;
 
 const local = chrome.storage.local;
 
@@ -358,19 +359,9 @@ async function sendQueue(): Promise<void> {
   });
 }
 
-/** One event to the destination. */
-async function post(body: SentEvent): Promise<boolean> {
-  if (!DESTINATION) return false;
-  try {
-    const response = await fetch(DESTINATION.url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ api_key: DESTINATION.key, ...body }),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
+/** Never sends: this build has no analytics destination and makes no request. */
+async function post(_body: SentEvent): Promise<boolean> {
+  return false;
 }
 
 const uuid = () => crypto.randomUUID();

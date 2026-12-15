@@ -1,7 +1,8 @@
-# Security Policy
+<!-- Modified by Clickwhisper contributors, 2026: this fork's reporting; see the repository's root SECURITY.md. -->
 
-## Reporting a Vulnerability
+# Security
 
-If you find a security vulnerability, please **do not** disclose it in public issues, pull requests or discussions.
+See [SECURITY.md](../SECURITY.md) at the repository root for how to report a problem and what is in scope.
 
-Report it through a [GitHub Security Advisory](https://github.com/nanobrowser/nanobrowser/security/advisories/new), so it can be fixed before it is made public.
+A problem in code this fork did not change probably affects Nanobrowser too. Please report it to them as well:
+https://github.com/nanobrowser/nanobrowser/security/advisories/new

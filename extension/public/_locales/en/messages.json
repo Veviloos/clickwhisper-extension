@@ -3,7 +3,7 @@
     "message": "Nanobrowser"
   },
   "extDescription": {
-    "message": "An AI agent that works in your browser, in a side panel beside the page"
+    "message": "Control your Chrome from Telegram. It clicks for you and asks before anything that matters."
   },
   "actionTitle": {
     "message": "Open Nanobrowser"

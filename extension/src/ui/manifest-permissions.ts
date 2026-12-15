@@ -1,3 +1,4 @@
+// Modified by Clickwhisper contributors, 2026: nativeMessaging is required, for the bridge.
 // The extension's Chrome permissions, for the build config, the worker, the pages and the checks.
 //
 // Four permissions are optional in the product: each adds an install warning the old Nanobrowser did not have, and
@@ -27,6 +28,8 @@ export const REQUIRED_PERMISSIONS = [
   'offscreen',
   'contextMenus',
   'scripting',
+  // The bridge's channel (native-channel.ts).
+  'nativeMessaging',
 ] as const satisfies readonly chrome.runtime.ManifestPermission[];
 
 export interface PermissionLists {
