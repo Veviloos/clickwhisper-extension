@@ -78,6 +78,26 @@ export default function App() {
     window.api.providers().then(setProviders);
     refreshModels();
   }, []);
+  // Changes from the other device (Sync): newer chats and projects replace these, deleted ones go; the chat being answered stays.
+  useEffect(() => window.api.onSync((ch, p) => {
+    if (ch !== 'sync:changed') return;
+    const merge = <T extends { id: string; updatedAt: number }>(list: T[], c?: { put: T[]; del: string[] }) => {
+      if (!c) return list;
+      const busy = streamRef.current?.chatId;
+      let out = list.filter((x) => x.id === busy || !c.del.includes(x.id));
+      for (const x of c.put) {
+        if (x.id === busy) continue;
+        const i = out.findIndex((y) => y.id === x.id);
+        if (i < 0) out = [x, ...out];
+        else if ((x.updatedAt ?? 0) >= (out[i].updatedAt ?? 0)) out = out.map((y, j) => (j === i ? x : y));
+      }
+      return out;
+    };
+    if (p.chats) setChats((cs) => merge(cs, p.chats));
+    if (p.projects) setProjects((ps) => merge(ps, p.projects));
+    if (p.settings) setSettings((s) => ({ ...DEFAULTS, ...p.settings }));
+    if (p.keys || p.providerUrls) { window.api.providers().then(setProviders); refreshModels(); }
+  }), []);
   useSaved('chats', chats, ready);
   useSaved('projects', projects, ready);
   useSaved('settings', settings, ready);

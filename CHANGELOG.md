@@ -3,6 +3,15 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.10.0
+
+- Sync (Settings → Sync): chats, projects, memory, settings, provider addresses and API keys stay the same on the Mac and in Clickwhisper for Android, through your own sync server (`sync/`). Encrypted end to end (AES-256-GCM); the server sees only random ids and encrypted bytes. Newest change wins, per chat and per project. A QR code adds the phone.
+- A chat still being answered is sent when the answer is done.
+
+## sync 0.1.0
+
+- New: the sync server. No dependencies, one owner (the first device to pair), long polling, wrong-token lockout per device (CF-Connecting-IP / X-Forwarded-For), Cloudflare tunnel or any HTTPS proxy in front.
+
 ## app 0.9.3
 
 - Auto in Chat: the line for an action allowed by itself is now short and in your language ("Allowed automatically: Fake: get_time").

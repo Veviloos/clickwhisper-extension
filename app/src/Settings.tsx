@@ -3,8 +3,9 @@ import type { Model, Provider, Settings, Theme } from './types';
 import { cleanError, Icon, I, confirmIt } from './ui';
 import { count, t } from './i18n';
 import { MemoryTab } from './MemoryTab';
+import { SyncTab } from './SyncTab';
 
-export type Tab = 'general' | 'appearance' | 'providers' | 'code' | 'memory' | 'data';
+export type Tab = 'general' | 'appearance' | 'providers' | 'code' | 'memory' | 'sync' | 'data';
 export const modelKey = (m: Model) => `${m.provider}:${m.id}`;
 
 function ProviderRow({ p, error, count: n, onSave }: { p: Provider; error?: string; count: number; onSave(patch: { key?: string | null; url?: string | null }): Promise<void> }) {
@@ -57,7 +58,7 @@ export function SettingsModal(p: {
       <div className="modal" role="dialog" aria-label={t('Settings')}>
         <nav className="modal-nav">
           <h2>{t('Settings')}</h2>
-          {(['general', 'appearance', 'providers', 'code', 'memory', 'data'] as const).map((x) => (
+          {(['general', 'appearance', 'providers', 'code', 'memory', 'sync', 'data'] as const).map((x) => (
             <button key={x} className={'nav-item' + (tab === x ? ' active' : '')} onClick={() => setTab(x)}>{t(x[0].toUpperCase() + x.slice(1))}</button>
           ))}
           <div className="version">Clickwhisper {version}</div>
@@ -128,10 +129,11 @@ export function SettingsModal(p: {
             </>
           )}
           {tab === 'memory' && <MemoryTab />}
+          {tab === 'sync' && <SyncTab />}
           {tab === 'data' && (
             <>
               <h3>{t('Data')}</h3>
-              <p className="muted">{t('Your chats and projects are stored only on this Mac. You have {name}.', { name: count(p.chatCount, '1 chat', '{n} chats') + t(' and ') + count(p.projectCount, '1 project', '{n} projects') })}</p>
+              <p className="muted">{t('Your chats and projects are stored on this Mac (and on your sync server, encrypted, if Sync is on). You have {name}.', { name: count(p.chatCount, '1 chat', '{n} chats') + t(' and ') + count(p.projectCount, '1 project', '{n} projects') })}</p>
               <button className="btn danger" disabled={!p.chatCount}
                 onClick={() => confirmIt(t('Delete all chats? Projects stay. This can’t be undone.'), t('Delete')) && p.onClearAll()}>{t('Delete all chats')}</button>
             </>

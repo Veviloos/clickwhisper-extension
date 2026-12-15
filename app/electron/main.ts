@@ -17,6 +17,7 @@ import { initTools } from './tools/setup';
 import { expandSlash, skillsPrompt, skillTools } from './tools/skills';
 import type { Answer, Ctx, Label, Mode, ToolDef, ToolResult } from './tools/types';
 import { DIFF_MARK } from './tools/code-lib';
+import { changed as syncChanged, initSync, mergeList } from './sync';
 
 const label = (l: Label) => l.t.replace('{name}', l.name ?? '');
 
@@ -46,6 +47,7 @@ function writeData(patch: Record<string, unknown>) {
   const tmp = dataFile() + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify({ ...readData(), ...patch }));
   fs.renameSync(tmp, dataFile());
+  syncChanged();
 }
 
 /* API keys: one encrypted JSON map per provider (see secret.ts). */
@@ -67,6 +69,7 @@ function writeKeys(keys: Partial<Record<ProviderId, string>>) {
   if (!secretsAvailable()) throw new Error('Secure storage is not available on this Mac.');
   fs.writeFileSync(file('keys.bin'), encrypt(JSON.stringify(keys)), { mode: 0o600 });
   fs.rmSync(file('key.bin'), { force: true });
+  syncChanged();
 }
 
 const urls = (): Partial<Record<ProviderId, string>> => readData().providerUrls ?? {};
@@ -430,7 +433,7 @@ ipcMain.handle('store:load', () => {
   return { chats: d.chats ?? [], projects: d.projects ?? [], settings: d.settings ?? {}, screenshot: false };
 });
 ipcMain.handle('store:save', (_e, key: unknown, value: unknown) => {
-  if ((key === 'chats' || key === 'projects') && Array.isArray(value)) writeData({ [key]: value });
+  if ((key === 'chats' || key === 'projects') && Array.isArray(value)) writeData({ [key]: mergeList(key, value) });
   if (key === 'settings' && value && typeof value === 'object') writeData({ settings: value });
 });
 
@@ -478,6 +481,7 @@ app.whenReady().then(() => {
   if (!shotFile) connectBridge();
   registerArtifactProtocol();
   initTools({ dataDir: app.getPath('userData'), readData, writeData, shot: !!shotFile });
+  if (!shotFile) initSync({ file, readData, writeData, readKeys: () => readKeys() as Record<string, string>, writeKeys: (k) => writeKeys(k as any), encrypt, decrypt, secretsAvailable });
 });
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin' || shotFile) app.quit(); });

@@ -53,6 +53,7 @@ declare global {
       invoke(channel: string, ...args: unknown[]): Promise<any>;
       confirm(message: string, ok: string, cancel: string): boolean;
       onChatEvent(cb: (reqId: string, ev: ChatEvent) => void): () => void;
+      onSync(cb: (channel: 'sync:changed' | 'sync:status', payload: any) => void): () => void;
     };
   }
 }

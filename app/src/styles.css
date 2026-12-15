@@ -423,3 +423,7 @@ input, textarea { font: inherit; color: inherit; }
 .chat-menu .menu .menu-item { padding: 8px 10px; font-size: 13.5px; width: 100%; border-radius: 8px; }
 .side-list .chat-menu .menu.down { width: 190px; }
 .mi { display: flex; align-items: center; gap: 10px; }
+
+/* Settings → Sync */
+.qr { display: block; width: 220px; height: 220px; border-radius: 12px; margin: 4px 0 16px; }
+.sync-actions { margin-top: 8px; }
