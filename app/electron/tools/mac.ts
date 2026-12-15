@@ -9,7 +9,7 @@ import { store } from './setup';
 import { fail, ok, type Ctx, type Label, type ToolDef, type ToolResult } from './types';
 import {
   MAX_W, appScript, clickScript, describe, keyScript, listAppsScript, parseArgs, parseSize,
-  requestScreenScript, scrollScript, toPoints, typeScript, type AppInfo, type Target,
+  requestScreenScript, scrollScript, findAppScript, toPoints, typeScript, type AppInfo, type Target,
 } from './mac-lib';
 
 const execP = promisify(execFile);
@@ -123,9 +123,12 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
         : point ? 'No app window at that point.' : 'No app to type into yet: open the app (open_app) or click in it first, so the keys do not go into Clickwhisper.');
     }
   }
-  const name = act.action === 'open_app' ? act.name : app!.name;
+  // One answer per app, keyed by bundle id: "Calculator" (open_app) and "Αριθμομηχανή" (its window) are the same app.
+  const found: { name: string; bundle: string } | null = act.action === 'open_app' ? JSON.parse(await jxa(findAppScript(act.name), ctx)) : app;
+  if (act.action === 'open_app' && !found) return fail(`No app called "${act.name}" is installed. Use list_apps or try its exact name.`);
+  const name = found!.name;
   const desc = describe(act, name);
-  if (!await allow(ctx, `app:${name}`, { t: 'Allow Clickwhisper to use {name}?', name }, desc)) {
+  if (!await allow(ctx, `app:${found!.bundle || name}`, { t: 'Allow Clickwhisper to use {name}?', name }, desc)) {
     return fail(`The person did not allow using ${name}. Do not try again unless they ask.`);
   }
   if (act.action !== 'open_app') {
@@ -134,7 +137,7 @@ async function run(args: any, ctx: Ctx): Promise<ToolResult> {
   }
   ctx.step(desc);
   if (act.action === 'open_app') {
-    await exec('/usr/bin/open', ['-a', act.name], ctx);
+    await exec('/usr/bin/open', ['-b', found!.bundle], ctx);
     await sleep(500);
     const t = await target(ctx);
     if (t.app) lastApp.set(ctx.chatId, t.app);

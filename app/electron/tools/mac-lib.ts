@@ -134,6 +134,20 @@ if (X !== null) {
 JSON.stringify({ app, front, overSelf })`;
 }
 
+/** An installed app by name ("Calculator") → its bundle id and the name macOS shows (e.g. "Αριθμομηχανή"), as JSON; null when not found. */
+export function findAppScript(name: string): string {
+  return `ObjC.import('AppKit');
+const path = $.NSWorkspace.sharedWorkspace.fullPathForApplication(${lit(name)});
+let out = null;
+if (path && !path.isNil()) {
+  const b = $.NSBundle.bundleWithPath(path);
+  const bundle = b && !b.isNil() ? String(ObjC.unwrap(b.bundleIdentifier) || '') : '';
+  const shown = String(ObjC.unwrap($.NSFileManager.defaultManager.displayNameAtPath(path)) || '').replace(/\\.app$/, '');
+  if (bundle) out = { name: shown || ${lit(name)}, bundle };
+}
+JSON.stringify(out)`;
+}
+
 export const listAppsScript = `ObjC.import('AppKit');
 // JXA hands activationPolicy back as a string ("0"), so it is compared as a number (checked on a real Mac).
 const list = $.NSWorkspace.sharedWorkspace.runningApplications, names = [];

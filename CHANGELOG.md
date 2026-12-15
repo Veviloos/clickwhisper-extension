@@ -3,6 +3,11 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.4.6
+
+- Use the Mac: one Allow per app even when it has two names (e.g. "Calculator" when opening it and "Αριθμομηχανή" for its window): apps are matched by bundle id.
+- The version shown by macOS comes from package.json.
+
 ## app 0.4.5
 
 - Use the Mac: the app is brought to the front before each click, scroll, typing or key, so clicks no longer land on Clickwhisper's own window and the first click is not lost.

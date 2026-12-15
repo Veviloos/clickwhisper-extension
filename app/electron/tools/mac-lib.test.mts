@@ -1,7 +1,7 @@
 // Self-check: node --no-warnings electron/tools/mac-lib.test.mts
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { appScript, clickScript, describe, keyScript, parseArgs, parseCombo, parseSize, scrollScript, toPoints, typeScript } from './mac-lib.ts';
+import { appScript, findAppScript, clickScript, describe, keyScript, parseArgs, parseCombo, parseSize, scrollScript, toPoints, typeScript } from './mac-lib.ts';
 
 /** Runs a JXA script in Node against a fake $ that records the CoreGraphics calls. */
 function runJxa(src: string, extra: Record<string, unknown> = {}) {
@@ -93,5 +93,15 @@ assert.deepEqual([r.app, r.overSelf], [null, true]);
 assert.equal(run(wins, 13, { x: 1900, y: 1900 }).app, null);     // empty desktop
 assert.equal(run(wins, 13).app.name, 'Finder');
 assert.equal(run(wins, 7).app, null);                            // no point and we are in front: nothing
+
+// Installed app by name → bundle id and the name macOS shows; unknown → null. The name cannot become code.
+const fs = (path: any) => ({
+  NSWorkspace: { sharedWorkspace: { fullPathForApplication: () => path } },
+  NSBundle: { bundleWithPath: () => ({ isNil: () => false, bundleIdentifier: 'com.apple.calculator' }) },
+  NSFileManager: { defaultManager: { displayNameAtPath: () => 'Αριθμομηχανή.app' } },
+});
+assert.deepEqual(JSON.parse(runJxa(findAppScript('Calculator'), fs({ isNil: () => false })).value), { name: 'Αριθμομηχανή', bundle: 'com.apple.calculator' });
+assert.equal(JSON.parse(runJxa(findAppScript('Nope'), fs({ isNil: () => true })).value), null);
+assert.equal(runJxa(findAppScript('x"); $.Evil(); ("'), fs({ isNil: () => true })).calls.filter((c) => c[0] === 'Evil').length, 0);
 
 console.log('mac-lib: all checks passed');
