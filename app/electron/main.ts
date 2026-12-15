@@ -14,6 +14,7 @@ import { connectorTools } from './tools/connectors';
 import { macTools } from './tools/mac';
 import { memoryPrompt, memoryTools } from './tools/memory';
 import { initTools } from './tools/setup';
+import { expandSlash, skillsPrompt, skillTools } from './tools/skills';
 import type { Answer, Ctx, ToolDef, ToolResult } from './tools/types';
 
 const shotIdx = process.argv.indexOf('--screenshot');
@@ -135,7 +136,7 @@ const SEARCH_NOTE = '\n\nFor facts that may have changed (weather, news, prices,
 const MAX_ROUNDS = 60;
 
 /* The app's tools (electron/tools/): which are offered depends on the chat (e.g. a folder for Code). */
-const allTools = (): ToolDef[] => [...chromeTools, ...macTools, ...memoryTools, ...artifactTools, ...codeTools, ...connectorTools()];
+const allTools = (): ToolDef[] => [...chromeTools, ...macTools, ...memoryTools, ...artifactTools, ...codeTools, ...skillTools, ...connectorTools()];
 
 /* Permission cards waiting for the person: tok → resolve. */
 const pendingAsks = new Map<string, (a: Answer) => void>();
@@ -197,6 +198,8 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
   if (typeof req?.model !== 'string' || typeof req.system !== 'string' || !turns.length || !turns.every(validTurn)) {
     return send({ done: true, error: 'That message could not be sent.' });
   }
+  // "/command words" from the person becomes the plugin command's prompt (or "use this skill"); the chat keeps showing what they typed.
+  for (const t of turns as Turn[]) if (t.role === 'user' && t.content.startsWith('/')) t.content = expandSlash(t.content);
   const chat = { chatId: typeof req.chatId === 'string' ? req.chatId.slice(0, 100) : reqId, folder: validFolder(req.folder) };
   const ac = new AbortController();
   streams.set(reqId, ac);
@@ -216,7 +219,7 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
       const extra: unknown[] = [];
       for (let round = 0; round < MAX_ROUNDS; round++) {
         const folderNote = chat.folder ? `The working folder is "${path.basename(chat.folder)}" (${chat.folder}).` : '';
-        const system = [req.system, memoryPrompt(), ...offered.map((t) => t.note ?? ''), folderNote, search ? SEARCH_NOTE : ''].filter(Boolean).join('\n\n');
+        const system = [req.system, memoryPrompt(), offered.some((t) => t.name === 'skill') ? skillsPrompt() : '', ...offered.map((t) => t.note ?? ''), folderNote, search ? SEARCH_NOTE : ''].filter(Boolean).join('\n\n');
         const { url, init } = chatRequest(c, model, system, turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search);
         const res = await fetch(url, { ...init, signal: ac.signal });
         if (!res.ok) {

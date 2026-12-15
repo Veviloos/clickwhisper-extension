@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('api', {
   answer: (tok: string, answer: 'once' | 'always' | 'deny') => ipcRenderer.invoke('tool:answer', tok, answer),
   /** Calls a tool file's own IPC channel (electron/tools/*): only these prefixes. */
   invoke: (channel: string, ...args: unknown[]) =>
-    /^(mac|code|connectors|memory|artifacts):[a-zA-Z]+$/.test(channel) ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error('Unknown channel')),
+    /^(mac|code|connectors|memory|artifacts|skills|plugins|commands):[a-zA-Z]+$/.test(channel) ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error('Unknown channel')),
   onChatEvent: (cb: (reqId: string, ev: unknown) => void) => {
     const fn = (_e: unknown, reqId: string, ev: unknown) => cb(reqId, ev);
     ipcRenderer.on('chat:event', fn);

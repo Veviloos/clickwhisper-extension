@@ -366,6 +366,14 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFo
   const [problem, setProblem] = useState('');
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Like the Claude app: "/" at the start opens the commands of plugins and the skills that are on.
+  const [cmds, setCmds] = useState<{ name: string; description: string; kind: string }[]>([]);
+  const [pick, setPick] = useState(0);
+  const [menuOff, setMenuOff] = useState(false);
+  const slash = /^\/([^\s]*)$/.exec(text);
+  useEffect(() => { if (slash && text === '/') window.api.invoke('commands:list').then((c) => setCmds(c as typeof cmds), () => setCmds([])); }, [text === '/']);
+  const matches = slash && !menuOff ? cmds.filter((c) => c.name.includes(slash[1].toLowerCase())).slice(0, 8) : [];
+  const choose = (name: string) => { setText(`/${name} `); setPick(0); ref.current?.focus(); };
   const add = async (files: FileList) => {
     const r = await readAll(files);
     setAtts((a) => [...a, ...r.ok]);
@@ -383,9 +391,26 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFo
       {dragging && <div className="drop-hint">{t('Drop images or text files to attach')}</div>}
       {atts.length > 0 && <div className="atts">{atts.map((a, i) => <AttachmentChip key={i} a={a} onRemove={() => setAtts((x) => x.filter((_, j) => j !== i))} />)}</div>}
       <textarea ref={ref} rows={1} value={text} autoFocus placeholder={placeholder} aria-label={t('Message')}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => { setText(e.target.value); setPick(0); setMenuOff(false); }}
         onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); add(e.clipboardData.files); } }}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
+        onKeyDown={(e) => {
+          if (matches.length) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length); return; }
+            if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); choose(matches[Math.min(pick, matches.length - 1)].name); return; }
+            if (e.key === 'Escape') { e.preventDefault(); setMenuOff(true); return; }
+          }
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
+        }} />
+      {matches.length > 0 && (
+        <div className="slash-menu" role="listbox" aria-label={t('Commands')}>
+          {matches.map((c, i) => (
+            <button key={c.name} role="option" aria-selected={i === pick} className={'slash-item' + (i === pick ? ' active' : '')}
+              onMouseDown={(e) => { e.preventDefault(); choose(c.name); }}>
+              <b>/{c.name}</b><span className="muted">{c.kind === 'skill' ? t('Skill') : t('Command')} · {c.description}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {problem && <div className="problem">{problem}</div>}
       <div className="composer-bar">
         <div className="bar-left">

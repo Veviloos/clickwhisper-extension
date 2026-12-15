@@ -3,6 +3,14 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.6.0
+
+- Skills, like the Claude app: folders with a SKILL.md. The model sees each skill's name and description and reads a skill (the `skill` tool) only when a task needs it. Add one from a .skill/.zip file or a folder; switch each on or off.
+- Plugins (Claude Code plugin layout): skills, "/" commands and connectors in one package. Install from GitHub (owner/repo, or a /tree/branch/folder address) or from a file or folder. A plugin's connectors are added switched off, so their command is seen before it runs.
+- "/" in the message box opens the commands and skills that are on; "/command words" sends the command's prompt with the words put in, while the chat shows what was typed.
+- Settings: Connectors, Skills and Plugins are together under Capabilities; adding a connector opens from a button.
+- Packages are unpacked and checked first: no links, at most 50 MB and 3000 files; files are read only inside their skill's folder.
+
 ## app 0.5.0
 
 - Use the Mac works in the background, like the Claude app: once an app is in use, screenshots show only its window (even behind other windows), and clicks, typing, keys and scrolling go straight to that app without bringing it forward. open_app starts an app without bringing it forward.

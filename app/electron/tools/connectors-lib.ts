@@ -6,7 +6,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { ToolResult } from './types';
 
 /** Saved in data.json. Header and env values are secrets and live in connectors.bin instead. */
-export type ConnectorCfg = { id: string; name: string; enabled: boolean; url?: string; command?: string; args?: string[] };
+export type ConnectorCfg = { id: string; name: string; enabled: boolean; url?: string; command?: string; args?: string[]; plugin?: string };
 export type Secrets = { headers?: Record<string, string>; env?: Record<string, string> };
 export type McpTool = { name: string; description?: string; inputSchema?: any };
 

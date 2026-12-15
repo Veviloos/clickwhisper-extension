@@ -86,6 +86,15 @@ const EL: Record<string, string> = {
   'Delete all chats': 'Διαγραφή όλων των συνομιλιών', 'Delete all chats? Projects stay. This can’t be undone.': 'Διαγραφή όλων των συνομιλιών; Τα projects μένουν. Δεν αναιρείται.',
   '{name}: only text files can be added here.': '{name}: εδώ μπαίνουν μόνο αρχεία κειμένου.', '{name} is larger than 5 MB.': 'Το {name} είναι πάνω από 5 MB.',
   '{name} is larger than 1 MB.': 'Το {name} είναι πάνω από 1 MB.', '{name} isn’t an image or a text file.': 'Το {name} δεν είναι εικόνα ή αρχείο κειμένου.',
+  'Cancel': 'Ακύρωση', 'Capabilities': 'Δυνατότητες', 'Skills': 'Skills', 'Plugins': 'Plugins', 'Added: {name}': 'Προστέθηκε: {name}',
+  'Skills are folders of instructions for a kind of task. Clickwhisper reads a skill only when a task needs it.': 'Τα skills είναι φάκελοι με οδηγίες για ένα είδος δουλειάς. Το Clickwhisper διαβάζει ένα skill μόνο όταν το χρειάζεται μια εργασία.',
+  'No skills yet.': 'Δεν υπάρχουν skills ακόμα.', 'from {name}': 'από {name}', 'Remove the skill “{name}”?': 'Αφαίρεση του skill «{name}»;',
+  'Add a skill (.skill, .zip or folder)': 'Πρόσθεσε skill (.skill, .zip ή φάκελο)',
+  'A plugin bundles skills, “/” commands and connectors. A plugin’s connectors are added switched off: turn each one on above after checking its command.': 'Ένα plugin έχει μαζί skills, εντολές «/» και connectors. Τα connectors ενός plugin μπαίνουν σβηστά: άναψε το καθένα παραπάνω, αφού δεις την εντολή του.',
+  'No plugins yet.': 'Δεν υπάρχουν plugins ακόμα.', 'Remove the plugin “{name}”?': 'Αφαίρεση του plugin «{name}»;',
+  'From GitHub': 'Από GitHub', 'From a file or folder': 'Από αρχείο ή φάκελο', 'Install': 'Εγκατάσταση', 'Installing…': 'Εγκατάσταση…',
+  '1 skill': '1 skill', '{n} skills': '{n} skills', '1 command': '1 εντολή', '{n} commands': '{n} εντολές', '1 connector': '1 connector', '{n} connectors': '{n} connectors',
+  'Read a skill': 'Ανάγνωση skill', 'Commands': 'Εντολές', 'Skill': 'Skill', 'from plugin {name}': 'από το plugin {name}',
 };
 
 export function t(s: string, v: { name?: string; n?: number } = {}) {

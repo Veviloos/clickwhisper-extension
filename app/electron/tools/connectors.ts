@@ -89,7 +89,7 @@ ipcMain.handle('connectors:list', () => {
   return cfgs().map((c) => {
     const l = live.get(c.id) ?? { status: c.enabled ? 'connecting' : 'off', tools: [] };
     return {
-      id: c.id, name: c.name, enabled: c.enabled, url: c.url ?? '', command: c.command ?? '', args: c.args ?? [],
+      id: c.id, name: c.name, plugin: c.plugin ?? '', enabled: c.enabled, url: c.url ?? '', command: c.command ?? '', args: c.args ?? [],
       headerNames: Object.keys(sec[c.id]?.headers ?? {}), envNames: Object.keys(sec[c.id]?.env ?? {}),
       status: l.status, error: l.error ?? '', tools: l.tools.length,
     };
@@ -127,6 +127,36 @@ ipcMain.handle('connectors:remove', async (_e, id: unknown) => {
   const sec = readSecrets();
   if (sec[id]) { delete sec[id]; writeSecrets(sec); }
 });
+
+/**
+ * A plugin's connectors join the list switched off: a plugin's local command runs code from the download,
+ * so the person turns each one on in Settings, where its command is shown.
+ */
+export async function addPluginServers(plugin: string, servers: Record<string, { command?: string; args?: string[]; env?: Record<string, string>; url?: string }>) {
+  await removePluginServers(plugin);
+  const list = cfgs();
+  const sec = readSecrets();
+  let wroteSecrets = false;
+  for (const [server, s] of Object.entries(servers)) {
+    let name = `${plugin}-${server}`.slice(0, 40);
+    for (let i = 2; list.some((c) => c.name.toLowerCase() === name.toLowerCase()); i++) name = `${plugin}-${server}`.slice(0, 37) + '-' + i;
+    const c: ConnectorCfg = { id: crypto.randomUUID(), name, enabled: false, plugin, ...(s.url ? { url: s.url } : { command: s.command, args: s.args ?? [] }) };
+    if (s.env && Object.keys(s.env).length) { sec[c.id] = { env: s.env }; wroteSecrets = true; }
+    list.push(c);
+    live.set(c.id, { status: 'off', tools: [] });
+  }
+  if (wroteSecrets) writeSecrets(sec);
+  saveCfgs(list);
+}
+
+export async function removePluginServers(plugin: string) {
+  const gone = cfgs().filter((c) => c.plugin === plugin);
+  if (!gone.length) return;
+  for (const c of gone) await disconnect(c.id);
+  saveCfgs(cfgs().filter((c) => c.plugin !== plugin));
+  const sec = readSecrets();
+  if (gone.some((c) => sec[c.id])) { for (const c of gone) delete sec[c.id]; writeSecrets(sec); }
+}
 
 /** One tool per server tool of every connected connector. */
 export const connectorTools = (): ToolDef[] => {
