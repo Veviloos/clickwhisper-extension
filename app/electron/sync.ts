@@ -17,12 +17,16 @@ type Deps = {
   encrypt(text: string): Buffer;
   decrypt(b: Buffer): { text: string };
   secretsAvailable(): boolean;
+  /** An Allow / Deny tapped on the phone, for a permission card of a chat this Mac runs. */
+  answer(tok: string, a: 'once' | 'always' | 'deny'): void;
 };
 
 type Saved = { url: string; deviceId?: string } & SyncState;
 const LISTS = ['chats', 'projects'] as const;
 type List = (typeof LISTS)[number];
 const PREFIX: Record<List, string> = { chats: 'chat:', projects: 'project:' };
+/** Short-lived requests from the phone (answers to permission cards, Stop): done once, then deleted by the next push. */
+const ONCE = ['answer:', 'stop:'];
 /** Data.json keys synced as one record each. */
 const SINGLES = ['settings', 'memory', 'providerUrls'] as const;
 
@@ -53,12 +57,12 @@ function writeState() {
   fs.renameSync(tmp, d.file('sync.json'));
 }
 
-/** Everything this Mac syncs, as records. A chat still being answered waits until the answer is done. */
+/** Everything this Mac syncs, as records. A chat still being answered waits until the answer is done, unless the phone asked for it (remote): then it goes as it is written, so the phone sees it live. */
 function records(keep: string[] = []): Rec[] {
   const data = d.readData();
   const out: Rec[] = [];
   for (const l of LISTS) for (const x of data[l] ?? []) {
-    if (l === 'chats' && x.messages?.some((m: any) => m.streaming)) { keep.push(PREFIX[l] + x.id); continue; }
+    if (l === 'chats' && !x.remote && x.messages?.some((m: any) => m.streaming)) { keep.push(PREFIX[l] + x.id); continue; }
     if (x?.id) out.push({ k: PREFIX[l] + x.id, v: x, t: Number(x.updatedAt) || 0 });
   }
   for (const s of SINGLES) if (data[s] !== undefined) out.push({ k: s, v: data[s], t: 0 });
@@ -75,7 +79,7 @@ function records(keep: string[] = []): Rec[] {
 export function changed() {
   if (!client) return;
   clearTimeout(timer);
-  timer = setTimeout(() => { const keep: string[] = []; client?.push(records(keep), Object.values(PREFIX), keep).catch(() => {}); }, 1500);
+  timer = setTimeout(() => { const keep: string[] = []; client?.push(records(keep), [...Object.values(PREFIX), ...ONCE], keep).catch(() => {}); }, 1500);
 }
 
 /** Newer records from the phone: into data.json and the keys, then to the window. */
@@ -105,7 +109,14 @@ async function apply(recs: Rec[]) {
   for (const r of recs) if (r.k.startsWith('device:') && r.v && typeof r.v === 'object') { devices.set(r.k.slice(7), r.v as Device); win.devices = [...devices.values()]; }
   const k = recs.find((x) => x.k === 'keys');
   if (k && k.v && typeof k.v === 'object' && d.secretsAvailable()) { d.writeKeys(k.v as Record<string, string>); win.keys = true; }
+  for (const r of recs) {
+    const v = r.v as any;
+    if (!v) continue;
+    if (r.k.startsWith('answer:') && (v.a === 'once' || v.a === 'always' || v.a === 'deny')) d.answer(r.k.slice(7), v.a);
+    if (r.k.startsWith('stop:')) (win.stop ??= []).push(r.k.slice(5));
+  }
   broadcast('sync:changed', win);
+  if (recs.some((r) => ONCE.some((p) => r.k.startsWith(p)))) changed(); // deletes them on the server
 }
 
 /** The window saves its whole list of chats (or projects); changes from the phone it has not seen yet are kept (see sync-core). */
@@ -160,7 +171,7 @@ ipcMain.handle('sync:connect', async (_e, url: unknown) => {
   await begin();
   await client!.pull(); // a server used before: take what is there first
   const keep: string[] = [];
-  await client!.push(records(keep), Object.values(PREFIX), keep);
+  await client!.push(records(keep), [...Object.values(PREFIX), ...ONCE], keep);
   setStatus({ ok: true });
   return publicStatus();
 });

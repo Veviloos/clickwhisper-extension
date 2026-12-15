@@ -163,6 +163,10 @@ const SEARCH_NOTE = '\n\nFor facts that may have changed (weather, news, prices,
 const MAX_ROUNDS = 30;
 const streams = new Map<string, AbortController>();
 
+/** On the phone there is no Chrome, Mac or Code: the Mac does those once the person picks it for the chat. */
+const PHONE_NOTE = '\n\nThis chat runs on the person\'s phone: here you cannot open apps, browse in Chrome or use a computer. '
+  + 'If they ask for that, say in one sentence that they can pick their Mac for this chat (the laptop button at the top, or + → More → Devices) '
+  + 'and Clickwhisper on the Mac will do it, while it is open there.';
 /** The same loop as converse() in the Mac's main.ts, with the phone's tools (no folders, agents or permission cards). */
 async function converse(c: Conn, model: string, baseSystem: string, turns: Turn[], effort: string | undefined, send: (ev: object) => void, signal: AbortSignal, reqId: string,
   o: { search: boolean; memory: boolean; hint?: string; research: boolean }) {
@@ -359,6 +363,8 @@ const IPC: Record<string, (...a: any[]) => any> = {
   'sync:connect': (code: string) => connect(String(code ?? '')),
   'sync:code': async () => { const raw = await unseal('syncKey'); return saved && raw ? pairingText(saved.url, fromB64u(raw)) : null; },
   'sync:devices': () => ({ me: saved?.deviceId ?? null, list: [...devices.values()] }),
+  /** Stop for a chat the Mac is answering. */
+  'sync:stop': async (chatId: string) => { await client?.push([{ k: 'stop:' + chatId, v: { at: Date.now() }, t: Date.now() }], []); },
   'sync:disconnect': async () => { client?.stop(); client = null; saved = null; clearInterval(beatTimer); beat = 0; await del('sync'); setStatus({ ok: true }); },
 };
 
@@ -420,7 +426,7 @@ window.api = {
       const [provider, model] = splitModel(req.model);
       const c = isProvider(provider) ? await conn(provider) : null;
       if (!c) throw new Error(`${PROVIDERS[provider as ProviderId]?.name ?? 'This provider'} isn’t set up. Open Settings → Providers.`);
-      await converse(c, model, req.system, req.turns as Turn[], req.effort, send, ac.signal, reqId,
+      await converse(c, model, req.system + PHONE_NOTE, req.turns as Turn[], req.effort, send, ac.signal, reqId,
         { search: req.search !== false, research: req.research === true, memory: req.memory !== false, hint: typeof req.hint === 'string' ? req.hint.slice(0, 500) : undefined });
       send({ done: true });
     } catch (e: any) {
@@ -428,7 +434,8 @@ window.api = {
     } finally { streams.delete(reqId); }
   },
   stop: async (reqId) => { streams.get(reqId)?.abort(); },
-  answer: async () => {},
+  // A permission card of a chat the Mac runs: the answer goes to the Mac (electron/sync.ts, ONCE).
+  answer: async (tok, a) => { await client?.push([{ k: 'answer:' + tok, v: { a }, t: Date.now() }], []); },
   invoke: async (channel, ...args) => {
     const f = IPC[channel];
     if (!f) throw new Error('Not available on Android.');

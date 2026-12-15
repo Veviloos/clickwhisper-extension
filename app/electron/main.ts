@@ -483,7 +483,8 @@ app.whenReady().then(() => {
   if (!shotFile) connectBridge();
   registerArtifactProtocol();
   initTools({ dataDir: app.getPath('userData'), readData, writeData, shot: !!shotFile });
-  if (!shotFile) initSync({ file, readData, writeData, readKeys: () => readKeys() as Record<string, string>, writeKeys: (k) => writeKeys(k as any), encrypt, decrypt, secretsAvailable });
+  if (!shotFile) initSync({ file, readData, writeData, readKeys: () => readKeys() as Record<string, string>, writeKeys: (k) => writeKeys(k as any), encrypt, decrypt, secretsAvailable,
+    answer: (tok, a) => pendingAsks.get(tok)?.(a) });
 });
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin' || shotFile) app.quit(); });

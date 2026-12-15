@@ -31,6 +31,8 @@ export type MobileModel = {
   openSettings(tab?: Tab): void; settingsOpen: boolean; closeSettings(): void;
   draftProject?: string; setDraftProject(id?: string): void; incognito: boolean; setIncognito(v: boolean): void;
   chatMode: Mode; setChatMode(m: Mode): void; research: boolean; setResearch(v: boolean): void; syncOn: boolean; sync: SyncInfo;
+  /** The Mac that answers this chat (picked under Devices), or null for the phone itself. waiting: the Mac has not started yet. */
+  device: string | null; setDevice(id: string | null): void; waiting: boolean;
 };
 /** Sync as the window shows it: on, working (ok) or the error, this device's id and every device heard of. */
 export type SyncInfo = { on: boolean; ok: boolean; error?: string; me: string | null; devices: { id: string; name: string; platform: 'mac' | 'android'; seen: number }[] };
@@ -77,6 +79,7 @@ export default function App() {
   const [draftMode, setDraftMode] = useState<Mode>('auto');
   const [draftProject, setDraftProject] = useState<string | undefined>(undefined);
   const [incognito, setIncognito] = useState(false);
+  const [draftDevice, setDraftDevice] = useState<string | null>(null);
   const [sync, setSync] = useState<SyncInfo>({ on: false, ok: true, me: null, devices: [] });
   useEffect(() => {
     const devs = () => window.api.invoke('sync:devices').then((d) => setSync((s) => ({ ...s, me: d?.me ?? null, devices: d?.list ?? [] })), () => {});
@@ -125,6 +128,8 @@ export default function App() {
       return out;
     };
     if (p.chats) setChats((cs) => merge(cs, p.chats));
+    // Stop tapped on the phone for the chat this Mac is answering.
+    if (p.stop?.includes(streamRef.current?.chatId)) window.api.stop(streamRef.current!.reqId);
     if (p.projects) setProjects((ps) => merge(ps, p.projects));
     if (p.settings) setSettings((s) => ({ ...DEFAULTS, ...p.settings }));
     if (p.keys || p.providerUrls) { window.api.providers().then(setProviders); refreshModels(); }
@@ -219,6 +224,15 @@ export default function App() {
         ...(incognito && !inProject ? { incognito: true } : {}),
         ...(surface === 'code' && draftFolder ? { folder: draftFolder, mode: draftMode } : { mode: chatDefault }) };
     const user: Msg = { role: 'user', text, at: now, ...(attachments.length ? { attachments } : {}) };
+    // On the phone, with a Mac picked for the chat (Devices), or a Code session: the Mac answers (see the effect below run()).
+    const dev = android ? base.remote?.device ?? (base.messages.length ? null : draftDevice) ?? (base.folder ? firstMac() : null) : null;
+    if (dev) {
+      const c: Chat = { ...base, model: pick(base.model), updatedAt: now, remote: { ...base.remote, device: dev, at: now }, messages: [...base.messages, user] };
+      setChats((cs) => [c, ...cs.filter((x) => x.id !== c.id)]);
+      setCurrentId(c.id);
+      setView('chat');
+      return;
+    }
     run({ ...base, model: pick(base.model), updatedAt: now, messages: [...base.messages, user, { role: 'assistant', text: '', at: now, streaming: true }] }, hint);
   }
   /** Like the Claude app's retry: the last reply is asked for again. */
@@ -227,13 +241,14 @@ export default function App() {
     const i = current.messages.map((m) => m.role).lastIndexOf('user');
     if (i < 0) return;
     const now = Date.now();
+    // A chat the Mac answers (picked on the phone): the Mac answers again.
+    if (android && current.remote) return setChats((cs) => cs.map((c) => (c.id !== current.id ? c : { ...c, updatedAt: now, remote: { ...c.remote!, at: now }, messages: c.messages.slice(0, i + 1) })));
     run({ ...current, model: pick(current.model), updatedAt: now, messages: [...current.messages.slice(0, i + 1), { role: 'assistant', text: '', at: now, streaming: true }] });
   }
   /** Shows the chat with its new reply on the way and starts that reply. */
-  function run(chat: Chat, hint?: string) {
+  function run(chat: Chat, hint?: string, quiet = false) {
     setChats((cs) => [chat, ...cs.filter((c) => c.id !== chat.id)]);
-    setCurrentId(chat.id);
-    setView('chat');
+    if (!quiet) { setCurrentId(chat.id); setView('chat'); }
     const s = { reqId: crypto.randomUUID(), chatId: chat.id };
     streamRef.current = s;
     setStreaming(s);
@@ -256,6 +271,17 @@ export default function App() {
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   });
+
+  /** The newest Mac heard of: where the phone's Code sessions run. */
+  const firstMac = () => sync.devices.filter((d) => d.platform === 'mac' && d.id !== sync.me).sort((a, b) => b.seen - a.seen)[0]?.id ?? null;
+  // The Mac answers chats the phone sent to it, one at a time, without changing what its window shows.
+  useEffect(() => {
+    if (android || !ready || !sync.me || streamRef.current) return;
+    const c = chats.find((x) => x.remote?.device === sync.me && x.remote.at && x.remote.at !== x.remote.started && x.messages.at(-1)?.role === 'user');
+    if (!c) return;
+    const now = Date.now();
+    run({ ...c, model: pick(c.model), updatedAt: now, remote: { ...c.remote!, started: c.remote!.at }, messages: [...c.messages, { role: 'assistant', text: '', at: now, streaming: true }] }, undefined, true);
+  }, [chats, streaming, sync.me, ready]);
 
   if (!ready) return <div className="app" />;
 
@@ -312,15 +338,29 @@ export default function App() {
   const shown = chats.filter((c) => !!c.folder === (surface === 'code'));
 
   if (android) {
+    // A chat the Mac answers: waiting until it starts, then live; Stop cancels the wait or stops the Mac.
+    const r = inChat ? current.remote : undefined;
+    const remoteWaiting = !!(r?.at && r.at !== r.started && current!.messages.at(-1)?.role === 'user');
+    const remoteLive = !!(r && current!.messages.at(-1)?.streaming && !streaming);
+    const stopHere = () => {
+      if (!remoteWaiting && !remoteLive) return stop();
+      const id = current!.id;
+      if (remoteWaiting) setChats((cs) => cs.map((c) => (c.id === id ? { ...c, updatedAt: Date.now(), remote: { ...c.remote!, started: c.remote!.at } } : c)));
+      window.api.invoke('sync:stop', id).catch(() => {});
+    };
     const m: MobileModel = {
       chats, projects, current, project, view, setView, name: settings.name === 'You' ? t('You') : settings.name, names, models, anyProvider, dark,
       newChat, openChat, openProject, newProject, deleteChat, pinChat, renameChat, updateProject, deleteProject,
       pinProject: (id) => setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, pinned: !p.pinned } : p))),
-      send, stop, retry, streaming: !!streaming, picker, artifacts, panel, setPanel,
+      send, stop: stopHere, retry, streaming: !!streaming || remoteWaiting || remoteLive, picker, artifacts, panel, setPanel,
       openSettings, settingsOpen: !!settingsTab, closeSettings: () => setSettingsTab(null),
       draftProject, setDraftProject, incognito, setIncognito,
       chatMode, setChatMode, research: !!settings.research, setResearch: (v) => setSettings((s) => ({ ...s, research: v })),
       syncOn: sync.on, sync,
+      device: inChat ? current.remote?.device ?? null : draftDevice, waiting: remoteWaiting,
+      setDevice: (id) => inChat
+        ? setChats((cs) => cs.map((c) => (c.id !== current.id ? c : { ...c, updatedAt: Date.now(), remote: id ? { ...c.remote, device: id } : undefined })))
+        : setDraftDevice(id),
     };
     return (
       <>

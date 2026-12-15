@@ -164,3 +164,7 @@
 .m-project { flex: 1; }
 .m-chip.accent { background: var(--accent-soft); color: var(--accent); }
 .m-app .picker .menu { z-index: 41; } /* above the mobile backdrop (40), or taps land on the backdrop */
+/* Appearance: the three themes side by side on a phone screen. */
+.m-app .themes, .android .themes { gap: 6px; }
+.m-app .theme-card, .android .theme-card { flex: 1; min-width: 0; padding: 6px; font-size: 14px; text-align: center; }
+.m-app .swatch, .android .swatch { width: 100%; height: 64px; }
