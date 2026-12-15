@@ -3,6 +3,11 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.15.0
+- The phone uses the Mac like the Claude app: the chat stays on the phone, and while the Mac is connected its Chrome and computer tools run on the Mac (the block says "on <Mac>"). Permission cards show on the phone, smaller; Allow / Always / Deny and Stop go back to the Mac.
+- Removed (replaced by the above): picking a Mac for a chat (0.14.0) and the Mac answering whole chats by itself (0.14.1). Code sessions from the phone still run on the Mac.
+- Phone: the Settings button is a cog (it looked like a sun).
+
 ## app 0.14.1
 - Phone: while a Mac is connected (green dot), chats are answered by the Mac without picking it, like the Claude app; when it is not, the phone answers itself. Devices → This phone keeps a chat on the phone.
 

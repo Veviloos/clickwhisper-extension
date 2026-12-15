@@ -209,6 +209,33 @@ async function runTool(def: ToolDef, args: any, id: string, chat: ChatState, sen
   return { text: (r.ok ? '' : 'Error: ') + r.text, image: r.image };
 }
 
+/* The phone's chats use this Mac's Chrome and the Mac itself, like the Claude app reaching the computer (electron/sync.ts relays). */
+const remoteTools = () => [...chromeTools, ...macTools].filter((t) => t.available?.({ chatId: '', mode: 'ask' }) ?? true);
+const calls = new Map<string, AbortController>();
+type CallReq = { chatId?: string; name?: string; args?: unknown; mode?: string; request?: string };
+type CallState = { evs: object[]; out?: ToolOut & { ok: boolean } };
+/** Runs one tool call asked for by the phone; report() gets its events (blocks, steps, permission cards) and then the result. */
+async function runCall(id: string, v: CallReq, report: (s: CallState, now?: boolean) => void) {
+  const st: CallState = { evs: [] };
+  const def = remoteTools().find((t) => t.name === v.name);
+  if (!def || calls.has(id)) {
+    if (!def) report({ evs: [], out: { ok: false, text: `Error: ${v.name} is not available on this Mac right now.` } }, true);
+    return;
+  }
+  const ac = new AbortController();
+  calls.set(id, ac);
+  // Auto mode's safety check needs a model: the Mac's default one; without it, Manual (the person is asked).
+  const want = String(readData().settings?.defaultModel ?? '');
+  const [provider, model] = splitModel(want);
+  const c = isProvider(provider) ? conn(provider) : null;
+  const chat: ChatState = { chatId: String(v.chatId ?? 'phone'), mode: c && v.mode === 'auto' ? 'auto' : 'ask', request: String(v.request ?? '').slice(0, 4000) };
+  const send = (ev: any) => { if (ev?.tool) { st.evs.push(ev); report(st, !!(ev.tool.ask || ev.tool.answered)); } };
+  try {
+    const out = await runTool(def, v.args ?? {}, id, chat, send, ac.signal, c as Conn, model);
+    report({ ...st, out: { ...out, ok: !out.text.startsWith('Error: ') } }, true);
+  } finally { calls.delete(id); }
+}
+
 /* Streaming chat: replies arrive as 'chat:event' messages; 'chat:stop' cancels. */
 const streams = new Map<string, AbortController>();
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
@@ -484,7 +511,9 @@ app.whenReady().then(() => {
   registerArtifactProtocol();
   initTools({ dataDir: app.getPath('userData'), readData, writeData, shot: !!shotFile });
   if (!shotFile) initSync({ file, readData, writeData, readKeys: () => readKeys() as Record<string, string>, writeKeys: (k) => writeKeys(k as any), encrypt, decrypt, secretsAvailable,
-    answer: (tok, a) => pendingAsks.get(tok)?.(a) });
+    answer: (tok, a) => pendingAsks.get(tok)?.(a),
+    remoteTools: () => remoteTools().map((t) => ({ name: t.name, description: t.description, schema: t.schema, note: t.note })),
+    runCall, stopCall: (id) => calls.get(id)?.abort() });
 });
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin' || shotFile) app.quit(); });

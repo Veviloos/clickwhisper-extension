@@ -7,7 +7,7 @@ export const label = (l?: Label) => (l ? tr(l.t, { name: l.name }) : '');
 export function applyTool(m: Msg, ev: ToolEvent): Msg {
   const tools = m.tools ?? [];
   if (ev.start !== undefined) {
-    return { ...m, tools: [...tools, { id: ev.id, task: ev.start, at: m.text.length, steps: [], t0: Date.now(), ...(ev.kind ? { kind: ev.kind } : {}), ...(ev.title ? { title: ev.title } : {}) }] };
+    return { ...m, tools: [...tools, { id: ev.id, task: ev.start, at: m.text.length, steps: [], t0: Date.now(), ...(ev.kind ? { kind: ev.kind } : {}), ...(ev.title ? { title: ev.title } : {}), ...(ev.where ? { where: ev.where } : {}) }] };
   }
   return {
     ...m,
@@ -91,7 +91,7 @@ function merge(a: ToolRun, b: ToolRun, said = ''): ToolRun {
   return {
     ...a, group: true, task: '', steps: [...asSteps(a), ...(said ? [said] : []), ...asSteps(b)],
     titles: [...(a.titles ?? (a.title ? [a.title] : [])), ...(b.title ? [b.title] : [])],
-    ask: b.ask ?? a.ask,
+    ask: b.ask ?? a.ask, where: a.where ?? b.where,
     // Like Claude: a failed step on the way (then fixed) does not mark the whole work as failed; the last step decides.
     done: b.done,
   };

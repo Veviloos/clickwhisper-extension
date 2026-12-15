@@ -447,3 +447,4 @@ input, textarea { font: inherit; color: inherit; }
 .android .artifact-panel { position: fixed; inset: 0; z-index: 45; width: 100vw; }
 .android textarea, .android input, .android select { font-size: 16px; }
 .research-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; margin-left: 4px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); font-size: 13px; }
+.tool-where { margin-left: auto; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }

@@ -19,6 +19,11 @@ type Deps = {
   secretsAvailable(): boolean;
   /** An Allow / Deny tapped on the phone, for a permission card of a chat this Mac runs. */
   answer(tok: string, a: 'once' | 'always' | 'deny'): void;
+  /** Chrome and the Mac, offered to the phone's chats (with each tool's note for the system prompt). */
+  remoteTools(): { name: string; description: string; schema: object; note?: string }[];
+  /** Runs a tool call the phone asked for; report() is called with its events and finally its result. */
+  runCall(id: string, v: any, report: (s: { evs: object[]; out?: object }, now?: boolean) => void): void;
+  stopCall(id: string): void;
 };
 
 type Saved = { url: string; deviceId?: string } & SyncState;
@@ -26,7 +31,9 @@ const LISTS = ['chats', 'projects'] as const;
 type List = (typeof LISTS)[number];
 const PREFIX: Record<List, string> = { chats: 'chat:', projects: 'project:' };
 /** Short-lived requests from the phone (answers to permission cards, Stop): done once, then deleted by the next push. */
-const ONCE = ['answer:', 'stop:'];
+const ONCE = ['answer:', 'stop:', 'call:'];
+/** Tool calls run for the phone: their events and result, sent as callev:<id> while they run and a while after. */
+const callev = new Map<string, { v: { evs: object[]; out?: object }; t: number; until?: number }>();
 /** Data.json keys synced as one record each. */
 const SINGLES = ['settings', 'memory', 'providerUrls'] as const;
 
@@ -68,18 +75,22 @@ function records(keep: string[] = []): Rec[] {
   for (const s of SINGLES) if (data[s] !== undefined) out.push({ k: s, v: data[s], t: 0 });
   if (d.secretsAvailable()) out.push({ k: 'keys', v: d.readKeys(), t: 0 });
   if (saved?.deviceId && beat) {
-    const me: Device = { id: saved.deviceId, name: macName(), platform: 'mac', seen: beat };
+    const me: Device & { tools?: unknown[] } = { id: saved.deviceId, name: macName(), platform: 'mac', seen: beat, tools: d.remoteTools() };
     devices.set(me.id, me);
     out.push({ k: 'device:' + me.id, v: me, t: beat });
+  }
+  for (const [id, c] of callev) {
+    if (c.until && c.until < Date.now()) callev.delete(id); // gone from the server with the next push
+    else out.push({ k: 'callev:' + id, v: c.v, t: c.t });
   }
   return out;
 }
 
 /** After any save: the changes go to the server a moment later, together. */
-export function changed() {
+export function changed(ms = 1500) {
   if (!client) return;
   clearTimeout(timer);
-  timer = setTimeout(() => { const keep: string[] = []; client?.push(records(keep), [...Object.values(PREFIX), ...ONCE], keep).catch(() => {}); }, 1500);
+  timer = setTimeout(() => { const keep: string[] = []; client?.push(records(keep), [...Object.values(PREFIX), ...ONCE, 'callev:'], keep).catch(() => {}); }, ms);
 }
 
 /** Newer records from the phone: into data.json and the keys, then to the window. */
@@ -113,7 +124,15 @@ async function apply(recs: Rec[]) {
     const v = r.v as any;
     if (!v) continue;
     if (r.k.startsWith('answer:') && (v.a === 'once' || v.a === 'always' || v.a === 'deny')) d.answer(r.k.slice(7), v.a);
-    if (r.k.startsWith('stop:')) (win.stop ??= []).push(r.k.slice(5));
+    if (r.k.startsWith('stop:')) { (win.stop ??= []).push(r.k.slice(5)); d.stopCall(r.k.slice(5)); }
+    if (r.k.startsWith('call:')) {
+      const id = r.k.slice(5);
+      d.runCall(id, v, (s, now) => {
+        // A permission card or the result goes at once; steps a moment later, together. Kept 2 minutes after the end.
+        callev.set(id, { v: { evs: [...s.evs], ...(s.out ? { out: s.out } : {}) }, t: Date.now(), ...(s.out ? { until: Date.now() + 120_000 } : {}) });
+        changed(now || s.out ? 200 : 1000);
+      });
+    }
   }
   broadcast('sync:changed', win);
   if (recs.some((r) => ONCE.some((p) => r.k.startsWith(p)))) changed(); // deletes them on the server
@@ -171,7 +190,7 @@ ipcMain.handle('sync:connect', async (_e, url: unknown) => {
   await begin();
   await client!.pull(); // a server used before: take what is there first
   const keep: string[] = [];
-  await client!.push(records(keep), [...Object.values(PREFIX), ...ONCE], keep);
+  await client!.push(records(keep), [...Object.values(PREFIX), ...ONCE, 'callev:'], keep);
   setStatus({ ok: true });
   return publicStatus();
 });

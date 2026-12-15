@@ -21,9 +21,11 @@ export type ToolRun = {
   ask?: { tok: string; title: Label; text: string; always?: Label };
   done?: { ok: boolean; text: string; links?: Source[] };
   artifact?: Artifact;
+  /** The device it ran on, when not this one (a phone chat using the Mac's Chrome): "MacBook Pro – Sam". */
+  where?: string;
 };
 export type ToolEvent = {
-  id: string; start?: string; kind?: 'search'; title?: Label; step?: string; ask?: ToolRun['ask'];
+  id: string; start?: string; kind?: 'search'; title?: Label; step?: string; ask?: ToolRun['ask']; where?: string;
   answered?: { tok: string; answer: 'once' | 'always' | 'deny'; timedOut: boolean }; done?: ToolRun['done'];
 };
 /** model is "provider:modelId", e.g. "openai:gpt-5" or "demo:sample". */
@@ -31,10 +33,8 @@ export type ToolEvent = {
 export type Chat = { id: string; title: string; model: string; createdAt: number; updatedAt: number; messages: Msg[]; projectId?: string; folder?: string; mode?: Mode; pinned?: boolean;
   /** Incognito (the phone's ghost button): not saved, not synced, no memory. */
   incognito?: boolean;
-  /** Picked on the phone (Devices): the Mac that answers this chat. at = when the phone asked for an answer; started = the last one the Mac began. */
-  remote?: { device: string; at?: number; started?: number;
-    /** true: picked because the Mac was connected (picked again at each message); false: the person picked it, or picked the phone (device 'phone'). */
-    auto?: boolean } };
+  /** A Code session continued from the phone: the Mac that answers it. at = when the phone asked for an answer; started = the last one the Mac began. */
+  remote?: { device: string; at?: number; started?: number } };
 export type Project = { id: string; name: string; instructions: string; files: { name: string; text: string }[]; createdAt: number; updatedAt: number; pinned?: boolean };
 export type Theme = 'system' | 'light' | 'dark';
 /** allowBypass: "Bypass permissions" may be chosen in Code (Settings → Code). trustedFolders: folders trusted for Code; folderModes: the mode last picked per folder. */

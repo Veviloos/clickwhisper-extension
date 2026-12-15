@@ -11,7 +11,7 @@ import {
   type Conn, type Model, type ProviderId, type ToolCall, type ToolOut, type Turn,
 } from '../../electron/providers';
 import {
-  checkUrl, deriveKeys, fromB64u, HEARTBEAT, mergeLists, pairingText, parsePairing, SyncClient, toB64u, type Device, type Rec, type SyncState,
+  checkUrl, deriveKeys, fromB64u, HEARTBEAT, mergeLists, online, pairingText, parsePairing, SyncClient, toB64u, type Device, type Rec, type SyncState,
 } from '../../electron/sync-core';
 import pkg from '../../package.json';
 
@@ -89,7 +89,7 @@ const browserInit = (c: Conn, init: RequestInit): RequestInit => c.id !== 'anthr
   : { ...init, headers: { ...(init.headers as Record<string, string>), 'anthropic-dangerous-direct-browser-access': 'true' } };
 
 /* ---------- memory and artifacts (the same tools as on the Mac) ---------- */
-type Tool = { name: string; description: string; schema: object; note?: string; quiet?: boolean;
+type Tool = { name: string; description: string; schema: object; note?: string; quiet?: boolean; /** Runs on this Mac (macCall). */ mac?: Device;
   title(a: any): { t: string; name?: string }; detail?(a: any): string;
   run(a: any, send: (ev: object) => void, step: (s: string) => void): Promise<{ ok: boolean; text: string }> };
 const readMemory = async () => { const m = (await readData()).memory; return { on: m?.on !== false, items: Array.isArray(m?.items) ? m!.items : [] }; };
@@ -163,20 +163,55 @@ const SEARCH_NOTE = '\n\nFor facts that may have changed (weather, news, prices,
 const MAX_ROUNDS = 30;
 const streams = new Map<string, AbortController>();
 
-/** On the phone there is no Chrome, Mac or Code: a connected Mac answers instead (App.tsx target()); this is when none is. */
-const PHONE_NOTE = '\n\nThis chat runs on the person\'s phone: here you cannot open apps, browse in Chrome or use a computer. '
-  + 'If they ask for that, say in one sentence that Clickwhisper on their Mac does it: it answers by itself while it is open and connected '
-  + '(the laptop button at the top shows the devices).';
+/** Where Chrome and the Mac are: on the person's Mac while it is connected (macTools), else nowhere for this chat. */
+const PHONE_NOTE = 'This chat runs on the person\'s phone. Right now no Mac is connected, so you cannot open apps, browse in Chrome or use a computer. '
+  + 'If they ask for that, say in one sentence that it works while Clickwhisper is open on their Mac and connected (the laptop button at the top shows the devices).';
+const macNote = (name: string) => `This chat runs on the person's phone. Chrome and the computer tools work on their Mac "${name}", which is connected now: use them as usual.`;
+
+/* ---------- Chrome and the Mac from the phone: the tools run on the connected Mac (electron/sync.ts: call:, callev:) ---------- */
+type MacTool = { name: string; description: string; schema: object; note?: string };
+/** The newest connected Mac that offers tools. */
+function liveMac(): (Device & { tools: MacTool[] }) | null {
+  if (!client || !syncStatus.ok) return null;
+  const macs = [...devices.values()].filter((d: any) => d.platform === 'mac' && online(d) && Array.isArray(d.tools)).sort((a, b) => b.seen - a.seen);
+  return (macs[0] as any) ?? null;
+}
+const callWaiters = new Map<string, (v: any) => void>();
+/** Asks the Mac to run one tool call; its block, steps and permission cards show here as they happen (the Allow goes back as answer:). */
+function macCall(mac: Device, name: string, args: unknown, id: string, send: (ev: object) => void, signal: AbortSignal, o: { mode?: string; request?: string }): Promise<ToolOut> {
+  return new Promise((resolve) => {
+    let seen = 0, over = false;
+    const finish = (out: ToolOut) => {
+      if (over) return;
+      over = true; callWaiters.delete(id); clearInterval(watch); signal.removeEventListener('abort', onAbort); resolve(out);
+    };
+    callWaiters.set(id, (v) => {
+      const evs: any[] = Array.isArray(v?.evs) ? v.evs : [];
+      for (; seen < evs.length; seen++) { const ev = evs[seen]; send(ev?.tool?.start !== undefined ? { tool: { ...ev.tool, where: mac.name } } : ev); }
+      if (v?.out) finish({ text: String(v.out.text ?? ''), ...(v.out.image ? { image: v.out.image } : {}) });
+    });
+    const onAbort = () => { client?.push([{ k: 'stop:' + id, v: { at: Date.now() }, t: Date.now() }], []).catch(() => {}); finish({ text: 'Error: stopped.' }); };
+    signal.addEventListener('abort', onAbort);
+    // The Mac closing in the middle: the call ends instead of waiting for ever.
+    const watch = setInterval(() => { const d = devices.get(mac.id); if (!d || !online(d)) finish({ text: `Error: ${mac.name} is not connected anymore.` }); }, 10_000);
+    if (!client) return finish({ text: 'Error: sync is off.' });
+    client.push([{ k: 'call:' + id, v: { name, args, mode: o.mode, request: o.request }, t: Date.now() }], []).catch((e) => finish({ text: `Error: ${e?.message ?? e}` }));
+  });
+}
 /** The same loop as converse() in the Mac's main.ts, with the phone's tools (no folders, agents or permission cards). */
 async function converse(c: Conn, model: string, baseSystem: string, turns: Turn[], effort: string | undefined, send: (ev: object) => void, signal: AbortSignal, reqId: string,
-  o: { search: boolean; memory: boolean; hint?: string; research: boolean }) {
+  o: { search: boolean; memory: boolean; hint?: string; research: boolean; mode?: string }) {
+  const request = String([...turns].reverse().find((t) => t.role === 'user')?.content ?? '').slice(0, 4000);
   let search = c.id === 'anthropic' && (o.search || o.research), noTools = false, eff = o.research ? effort ?? 'high' : effort;
   const extra: unknown[] = [];
   for (let round = 0; round < MAX_ROUNDS; round++) {
     // An incognito chat, or memory turned off (More → Memory), neither reads nor writes memory, like the Mac.
     const memOn = o.memory && (await readMemory()).on;
-    const offered = noTools ? [] : TOOLS.filter((x) => memOn || x.name !== 'memory');
-    const system = [baseSystem, memOn ? await memoryPrompt() : '', ...offered.map((t) => t.note ?? ''), search ? SEARCH_NOTE : '', search && o.research ? RESEARCH_NOTE : '', o.hint ?? ''].filter(Boolean).join('\n\n');
+    // The Mac's Chrome and computer tools while it is connected, like the Claude app; checked again each round.
+    const mac = noTools ? null : liveMac();
+    const viaMac: Tool[] = (mac?.tools ?? []).map((m) => ({ ...m, title: () => ({ t: m.name }), mac: mac!, run: async () => ({ ok: false, text: '' }) }));
+    const offered = noTools ? [] : [...TOOLS.filter((x) => memOn || x.name !== 'memory'), ...viaMac];
+    const system = [baseSystem, mac ? macNote(mac.name) : PHONE_NOTE, memOn ? await memoryPrompt() : '', ...offered.map((t) => t.note ?? ''), search ? SEARCH_NOTE : '', search && o.research ? RESEARCH_NOTE : '', o.hint ?? ''].filter(Boolean).join('\n\n');
     const { url, init } = chatRequest(c, model, system, turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search, eff, search && o.research ? RESEARCH_SEARCHES : 5);
     const res = await fetch(url, { ...browserInit(c, init), signal });
     if (!res.ok) {
@@ -227,6 +262,7 @@ async function converse(c: Conn, model: string, baseSystem: string, turns: Turn[
       let args: any = {};
       try { args = JSON.parse(call.args || '{}'); } catch { /* the tool says what is missing */ }
       const id = `${reqId}:${round}:${call.index}`;
+      if (def.mac) { results.push(await macCall(def.mac, def.name, args, id, send, signal, { mode: o.mode, request })); continue; }
       if (!def.quiet) send({ tool: { id, title: def.title(args), start: (def.detail?.(args) ?? '').slice(0, 500) } });
       let r: { ok: boolean; text: string };
       try { r = await def.run(args, send, (s) => { if (!def.quiet) send({ tool: { id, step: s.slice(0, 300) } }); }); } catch (e: any) { r = { ok: false, text: String(e?.message ?? e) }; }
@@ -311,6 +347,7 @@ async function applyRecs(recs: Rec[]) {
   for (const s of SINGLES) { const r = recs.find((x) => x.k === s); if (r) { (patch as any)[s] = r.v ?? undefined; win[s] = r.v; } }
   if (Object.keys(patch).length) await writeData(patch);
   for (const r of recs) if (r.k.startsWith('device:') && r.v && typeof r.v === 'object') { devices.set(r.k.slice(7), r.v as Device); win.devices = [...devices.values()]; }
+  for (const r of recs) if (r.k.startsWith('callev:') && r.v) callWaiters.get(r.k.slice(7))?.(r.v);
   const k = recs.find((x) => x.k === 'keys');
   if (k?.v && typeof k.v === 'object') { await writeKeys(k.v as Record<string, string>); win.keys = true; }
   emitSync('sync:changed', win);
@@ -426,8 +463,8 @@ window.api = {
       const [provider, model] = splitModel(req.model);
       const c = isProvider(provider) ? await conn(provider) : null;
       if (!c) throw new Error(`${PROVIDERS[provider as ProviderId]?.name ?? 'This provider'} isn’t set up. Open Settings → Providers.`);
-      await converse(c, model, req.system + PHONE_NOTE, req.turns as Turn[], req.effort, send, ac.signal, reqId,
-        { search: req.search !== false, research: req.research === true, memory: req.memory !== false, hint: typeof req.hint === 'string' ? req.hint.slice(0, 500) : undefined });
+      await converse(c, model, req.system, req.turns as Turn[], req.effort, send, ac.signal, reqId,
+        { search: req.search !== false, research: req.research === true, memory: req.memory !== false, hint: typeof req.hint === 'string' ? req.hint.slice(0, 500) : undefined, mode: req.mode });
       send({ done: true });
     } catch (e: any) {
       send(ac.signal.aborted ? { done: true, stopped: true } : { done: true, error: String(e?.message ?? e) });

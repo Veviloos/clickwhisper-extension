@@ -168,3 +168,10 @@
 .m-app .themes, .android .themes { gap: 6px; }
 .m-app .theme-card, .android .theme-card { flex: 1; min-width: 0; padding: 6px; font-size: 14px; text-align: center; }
 .m-app .swatch, .android .swatch { width: 100%; height: 64px; }
+/* Permission card on the phone: small, like the approved mockup (question, then Allow · Always · Deny). */
+.m-app .ask { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--border); background: transparent; border-radius: 13px; font-size: 14px; }
+.m-app .ask p { margin: 3px 0 8px; font-size: 13px; }
+.m-app .ask-btns { gap: 6px; }
+.m-app .ask .btn { padding: 5px 13px; font-size: 13.5px; border-radius: 9px; min-height: 0; }
+.m-app .ask b { font-size: 14px; }
+.m-app .ask > p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

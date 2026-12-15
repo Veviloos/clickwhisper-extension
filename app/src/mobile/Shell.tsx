@@ -75,9 +75,8 @@ export function MobileShell({ m }: { m: MobileModel }) {
   const cur = m.picker.models.find((x) => modelKey(x) === m.picker.value);
   const anth = m.picker.value.startsWith('anthropic:');
   const researchChip = { on: m.research, off: () => m.setResearch(false) };
-  // The Mac picked for this chat (Devices): a chip in the box, like the Claude app's device chip.
+  // A Code session from the phone runs on this Mac: its name in the box, and a line while it has not started.
   const mac = m.sync.devices.find((d) => d.id === m.device);
-  const deviceChip = m.device ? { name: mac?.name ?? t('Mac'), off: () => m.setDevice(null) } : undefined;
   const waitNote = m.waiting ? <p className="m-note">{t('Waiting for {name}… Clickwhisper has to be open on it.', { name: mac?.name ?? t('Mac') })}</p> : null;
   const model = { label: `${(cur?.name ?? m.picker.value.slice(m.picker.value.indexOf(':') + 1)).replace(/^Claude /, '')}${anth ? ' ' + effortName(m.picker.effort ?? defaultEffort(m.picker.value)) : ''}`, onOpen: () => setSheet('model') };
 
@@ -110,14 +109,14 @@ export function MobileShell({ m }: { m: MobileModel }) {
         <div className="m-sheet-body m-thread">
           <Thread chat={c} hint={false} onOpen={m.setPanel} onRetry={m.retry}
             composer={viewOnly ? <p className="m-note">{t('Coding sessions run on your Mac. Starting and continuing them from the phone is coming next.')}</p>
-              : <>{waitNote}<MobileComposer key={c.id} onSend={(x, a) => m.send(x, a)} onStop={m.stop} streaming={m.streaming} placeholder={t('Reply…')} onMore={() => setSheet('more')} model={model} research={researchChip} device={c.folder ? { name: mac?.name ?? t('Mac') } : deviceChip} /></>} />
+              : <>{waitNote}<MobileComposer key={c.id} onSend={(x, a) => m.send(x, a)} onStop={m.stop} streaming={m.streaming} placeholder={t('Reply…')} onMore={() => setSheet('more')} model={model} research={researchChip} device={c.folder ? { name: mac?.name ?? t('Mac') } : undefined} /></>} />
         </div>
       </>
     );
   } else if (projectOpen) {
     screen = <ProjectScreen m={m} p={m.project!} onBack={back} onOpenChat={openChat}
       composer={<MobileComposer key={'p' + m.project!.id} onSend={(x, a) => m.send(x, a, m.project!.id)} onStop={m.stop} streaming={m.streaming}
-        placeholder={t('Ask Clickwhisper')} onMore={() => setSheet('more')} model={model} research={researchChip} device={deviceChip} />} />;
+        placeholder={t('Ask Clickwhisper')} onMore={() => setSheet('more')} model={model} research={researchChip} />} />;
   } else if (tab === 'projects') {
     const sorted = [...m.projects].sort((a, b) => b.updatedAt - a.updatedAt);
     const pinned = sorted.filter((p) => p.pinned);
@@ -201,7 +200,7 @@ export function MobileShell({ m }: { m: MobileModel }) {
           </div>
           <div className="m-bottom">
             <MobileComposer onSend={(x, a) => m.send(x, a)} onStop={m.stop} streaming={m.streaming} placeholder={t('Ask Clickwhisper')}
-              projects={m.projects} projectId={m.draftProject} onProject={m.setDraftProject} onMore={() => setSheet('more')} model={model} research={researchChip} device={deviceChip} />
+              projects={m.projects} projectId={m.draftProject} onProject={m.setDraftProject} onMore={() => setSheet('more')} model={model} research={researchChip} />
           </div>
         </div>
       </>
@@ -307,7 +306,7 @@ function Drawer({ m, onOpen, onNew, onClose, onSettings }: { m: MobileModel; onO
 function MobileComposer({ onSend, onStop, streaming, placeholder, projects, projectId, onProject, onMore, model, research, device }: {
   onSend(text: string, a: Attachment[]): void; onStop(): void; streaming: boolean; placeholder: string;
   projects?: { id: string; name: string }[]; projectId?: string; onProject?(id?: string): void; onMore?(): void;
-  model?: { label: string; onOpen(): void }; research?: { on: boolean; off(): void }; device?: { name: string; off?(): void };
+  model?: { label: string; onOpen(): void }; research?: { on: boolean; off(): void }; device?: { name: string };
 }) {
   const [focused, setFocused] = useState(false);
   const [text, setText] = useState('');
@@ -334,7 +333,7 @@ function MobileComposer({ onSend, onStop, streaming, placeholder, projects, proj
       {problem && <div className="problem">{problem}</div>}
       {(atts.length > 0 || project || research?.on || device) && (
         <div className="m-atts">
-          {device && <span className="m-chip"><Icon d={I.laptop} size={14} />{device.name}{device.off && <button onClick={device.off} aria-label={t('Use this phone')}><Icon d={I.x} size={12} /></button>}</span>}
+          {device && <span className="m-chip"><Icon d={I.laptop} size={14} />{device.name}</span>}
           {research?.on && <span className="m-chip accent"><Icon d={I.research} size={14} />{t('Research')}<button onClick={research.off} aria-label={t('Turn off Research')}><Icon d={I.x} size={12} /></button></span>}
           {project && <span className="m-chip"><Icon d={I.stack} size={14} />{project.name}<button onClick={() => onProject?.(undefined)} aria-label={t('Remove')}><Icon d={I.x} size={12} /></button></span>}
           {atts.map((a, i) => <AttachmentChip key={i} a={a} onRemove={() => setAtts((x) => x.filter((_, j) => j !== i))} />)}
@@ -439,8 +438,7 @@ function MoreSheet({ m, onClose, onDevices }: { m: MobileModel; onClose(): void;
 }
 
 /** Like the Claude app's "Devices": each device with a green dot while it is open and syncing, then "Manage devices". */
-/** pick: on the phone, a tap on a Mac makes it answer this chat (✓), a tap on "This phone" brings the chat back. */
-export function DeviceRows({ sync, pick }: { sync: MobileModel['sync']; pick?: { value: string | null; onPick(id: string | null): void } }) {
+export function DeviceRows({ sync }: { sync: MobileModel['sync'] }) {
   const others = sync.devices.filter((d) => d.id !== sync.me).sort((a, b) => b.seen - a.seen);
   const status = (ok: boolean, text: string) => <small className="m-status"><span className={'m-dot' + (ok ? ' on' : '')} />{text}</small>;
   return (
@@ -448,25 +446,22 @@ export function DeviceRows({ sync, pick }: { sync: MobileModel['sync']; pick?: {
       {others.map((d) => {
         const live = online(d) && sync.ok;
         return (
-          <Row key={d.id} on={pick && d.platform === 'mac' ? () => pick.onPick(d.id) : undefined}><span className="m-sicon"><Icon d={d.platform === 'mac' ? I.laptop : I.chats} size={22} /></span>
-            <span className="m-row-main"><b>{d.name}</b>{status(live, live ? t('Connected · synced') : t('Last seen {name}', { name: ago(d.seen) }))}</span>{pick?.value === d.id && <Icon d={I.check} size={20} />}</Row>
+          <div key={d.id} className="m-srow"><span className="m-sicon"><Icon d={d.platform === 'mac' ? I.laptop : I.chats} size={22} /></span>
+            <span className="m-row-main"><b>{d.name}</b>{status(live, live ? t('Connected · synced') : t('Last seen {name}', { name: ago(d.seen) }))}</span></div>
         );
       })}
-      <Row on={pick ? () => pick.onPick(null) : undefined}><span className="m-sicon"><Icon d={window.api.platform === 'mac' ? I.laptop : I.chats} size={22} /></span>
-        <span className="m-row-main"><b>{t(window.api.platform === 'mac' ? 'This Mac' : 'This phone')}</b>{status(sync.ok, sync.ok ? t('Synced') : t(sync.error ?? 'Not syncing right now'))}</span>{pick && !pick.value && <Icon d={I.check} size={20} />}</Row>
+      <div className="m-srow"><span className="m-sicon"><Icon d={window.api.platform === 'mac' ? I.laptop : I.chats} size={22} /></span>
+        <span className="m-row-main"><b>{t(window.api.platform === 'mac' ? 'This Mac' : 'This phone')}</b>{status(sync.ok, sync.ok ? t('Synced') : t(sync.error ?? 'Not syncing right now'))}</span></div>
     </>
   );
 }
-
-const Row = ({ on, children }: { on?: () => void; children: React.ReactNode }) =>
-  on ? <button className="m-srow" onClick={on}>{children}</button> : <div className="m-srow">{children}</div>;
 
 function DevicesSheet({ m, onClose }: { m: MobileModel; onClose(): void }) {
   const manage = () => { onClose(); m.openSettings('sync'); };
   return (
     <Sheet title={t('Devices')} onClose={onClose}>
       <div className="m-group">
-        {m.syncOn ? <DeviceRows sync={m.sync} pick={m.current?.folder ? undefined : { value: m.device, onPick: (id) => { m.setDevice(id); onClose(); } }} /> : <button className="m-srow" onClick={manage}><span className="m-sicon"><Icon d={I.plus} size={22} /></span><span className="m-row-main"><b>{t('Add device')}</b><small>{t('Pair with Clickwhisper on your Mac')}</small></span></button>}
+        {m.syncOn ? <DeviceRows sync={m.sync} /> : <button className="m-srow" onClick={manage}><span className="m-sicon"><Icon d={I.plus} size={22} /></span><span className="m-row-main"><b>{t('Add device')}</b><small>{t('Pair with Clickwhisper on your Mac')}</small></span></button>}
         {m.syncOn && <button className="m-srow" onClick={manage}><span className="m-sicon"><Icon d={I.gear} size={22} /></span><span className="m-row-main"><b>{t('Manage devices')}</b></span><Icon d={I.right} size={18} /></button>}
       </div>
     </Sheet>
