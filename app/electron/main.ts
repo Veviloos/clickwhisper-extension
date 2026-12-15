@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, safeStorage, shell } from 'electron';
+import { decrypt, encrypt, secretsAvailable } from './secret';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,19 +44,24 @@ function writeData(patch: Record<string, unknown>) {
   fs.renameSync(tmp, dataFile());
 }
 
-/* API keys: one encrypted JSON map per provider, kept in safeStorage (the macOS keychain). */
+/* API keys: one encrypted JSON map per provider (see secret.ts). */
 function readKeys(): Partial<Record<ProviderId, string>> {
   try {
-    if (!safeStorage.isEncryptionAvailable()) return {};
-    if (fs.existsSync(file('keys.bin'))) return JSON.parse(safeStorage.decryptString(fs.readFileSync(file('keys.bin'))));
+    if (!secretsAvailable()) return {};
+    if (fs.existsSync(file('keys.bin'))) {
+      const { text, legacy } = decrypt(fs.readFileSync(file('keys.bin')));
+      const keys = JSON.parse(text);
+      if (legacy && !shotFile) writeKeys(keys); // one last keychain question, then never again after updates
+      return keys;
+    }
     // Version 0.1 kept a single Anthropic key.
     if (fs.existsSync(file('key.bin'))) return { anthropic: safeStorage.decryptString(fs.readFileSync(file('key.bin'))) };
   } catch { /* unreadable keys behave as "not set up" */ }
   return {};
 }
 function writeKeys(keys: Partial<Record<ProviderId, string>>) {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is not available on this Mac.');
-  fs.writeFileSync(file('keys.bin'), safeStorage.encryptString(JSON.stringify(keys)));
+  if (!secretsAvailable()) throw new Error('Secure storage is not available on this Mac.');
+  fs.writeFileSync(file('keys.bin'), encrypt(JSON.stringify(keys)), { mode: 0o600 });
   fs.rmSync(file('key.bin'), { force: true });
 }
 

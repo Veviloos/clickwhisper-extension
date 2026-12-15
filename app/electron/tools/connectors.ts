@@ -3,7 +3,8 @@ import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, ipcMain, safeStorage } from 'electron';
+import { app, ipcMain } from 'electron';
+import { decrypt, encrypt, secretsAvailable } from '../secret';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { argsPreview, checkNew, isAuthError, OAUTH_ERROR, openClient, resultOf, schemaOf, toolName, type ConnectorCfg, type McpTool, type Secrets } from './connectors-lib';
 import { onInit, store } from './setup';
@@ -21,13 +22,18 @@ const allowed = (): Record<string, string[]> => store.readData().connectorAllowe
 const secretsFile = () => path.join(store.dataDir, 'connectors.bin');
 function readSecrets(): Record<string, Secrets> {
   try {
-    if (safeStorage.isEncryptionAvailable() && fs.existsSync(secretsFile())) return JSON.parse(safeStorage.decryptString(fs.readFileSync(secretsFile())));
+    if (secretsAvailable() && fs.existsSync(secretsFile())) {
+      const { text, legacy } = decrypt(fs.readFileSync(secretsFile()));
+      const s = JSON.parse(text);
+      if (legacy) writeSecrets(s);
+      return s;
+    }
   } catch { /* unreadable: connectors run without their secrets */ }
   return {};
 }
 function writeSecrets(s: Record<string, Secrets>) {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is not available on this Mac.');
-  fs.writeFileSync(secretsFile(), safeStorage.encryptString(JSON.stringify(s)));
+  if (!secretsAvailable()) throw new Error('Secure storage is not available on this Mac.');
+  fs.writeFileSync(secretsFile(), encrypt(JSON.stringify(s)), { mode: 0o600 });
 }
 
 // Apps opened from the Finder get a bare PATH (no Homebrew, nvm, uv…), so npx/uvx would not be found.

@@ -32,6 +32,8 @@ All notable changes to this project are written down here. The format follows
   - Earlier replies keep a short line for each tool they used, so the model knows what it did before.
 - `app/` 0.4.1: using the Mac asks Allow in the chat first and checks macOS's own permission after (before, a missing
   screen permission stopped it before the card); the list of open apps works on a real Mac.
+- `app/` 0.4.2: no more keychain password question after every update. Keys are encrypted with a master key kept in
+  the login keychain through Apple's `security` tool (AES-256-GCM); the old file is moved over once.
 - Bridge: a second socket, `run/app.sock`, for the Mac app. Its tasks, steps and approvals go to the app only.
 
 ### Changed
