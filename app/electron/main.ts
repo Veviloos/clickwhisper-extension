@@ -160,7 +160,7 @@ async function runTool(def: ToolDef, args: any, id: string, chat: ChatState, sen
     subagent: (task) => converse({
       c, model, baseSystem: AGENT_SYSTEM, turns: [{ role: 'user', content: task }], chat: { ...chat, mode: 'plan' },
       tools: () => allTools().filter((t) => READ_ONLY.has(t.name) && (t.available?.(chat) ?? true)),
-      send: (ev: any) => { if (ev.tool?.start !== undefined && ev.tool.title) ctx.step(`${label(ev.tool.title)}${ev.tool.start ? ': ' + ev.tool.start : ''}`); },
+      send: (ev: any) => { if (ev.tool?.start !== undefined && ev.tool.title) ctx.step(`${label(ev.tool.title)}${ev.tool.start && ev.tool.start !== ev.tool.title.name ? ': ' + ev.tool.start : ''}`); },
       signal, idPrefix: `${id}:sub`, search: c.id === 'anthropic', text: false,
     }),
     send,

@@ -41,7 +41,10 @@ export function historyText(m: Msg) {
       : `${t.title ? tr(t.title.t, { name: t.title.name }) : 'Use Chrome'}: ${t.task}${t.done ? ` → ${t.done.ok ? '' : 'failed: '}${t.done.text.slice(0, 600)}` : ''}`;
     out += `\n[${what}]\n`;
   }
-  return out + m.text.slice(pos);
+  out += m.text.slice(pos);
+  // The task list is drawn apart from the text; keep it in what the model sees later.
+  if (m.todos?.length) out += `\n[task list: ${m.todos.map((x) => `${x.status === 'completed' ? '✓' : x.status === 'in_progress' ? '…' : '○'} ${x.content}`).join('; ')}]`;
+  return out;
 }
 
 /** Records the sources of the text streamed so far, at its end. */

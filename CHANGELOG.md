@@ -3,6 +3,10 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.7.1
+
+- Found while testing on a Mac: the model remembers its task list in later messages, and helper agents' steps show in Greek.
+
 ## app 0.7.0
 
 Like Claude Code, when you work in a folder:

@@ -42,6 +42,8 @@ console.log('i18n self-check ok');
   eq('Open Calculator', 'Άνοιγμα Calculator');
   eq('Take a screenshot', 'Στιγμιότυπο οθόνης');
   eq('Navigate to wttr.in', 'Navigate to wttr.in');
+  eq('Read CLAUDE.md', 'Ανάγνωση CLAUDE.md');
+  eq('Read CLAUDE.md: x', 'Ανάγνωση CLAUDE.md: x');
   sl('en');
   eq('Open Calculator', 'Open Calculator');
   console.log('i18n steps ok');

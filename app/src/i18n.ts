@@ -131,6 +131,11 @@ export function step(s: string): string {
   if (m) return `Εκτέλεση ${m[1]} → κωδικός ${m[2]}`;
   m = /^Open (.+)$/.exec(s);
   if (m) return `Άνοιγμα ${m[1]}`;
+  // A helper agent's tool title, sent as English text ("Read app.js").
+  for (const [k, v] of Object.entries(EL)) {
+    const at = k.indexOf('{name}');
+    if (at > 0 && k.endsWith('{name}') && s.startsWith(k.slice(0, at)) && s.length > at) return v.replace('{name}', s.slice(at));
+  }
   return s;
 }
 export const LANG_KEYS = Object.keys(EL); // for the self-check
