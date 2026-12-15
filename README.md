@@ -1,18 +1,16 @@
-<p align="center">
+<h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/wordmark-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/brand/wordmark-light.svg">
     <img alt="Clickwhisper" src="assets/brand/wordmark-light.svg" width="420">
   </picture>
-</p>
+</h1>
 
-<p align="center">Control your Chrome from Telegram — it clicks for you and asks before anything that matters.</p>
+Control your Chrome from Telegram — it clicks for you and asks before anything that matters.
 
-<p align="center">
-<a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></a>
-<a href="https://github.com/Veviloos/clickwhisper/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Veviloos/clickwhisper/actions/workflows/ci.yml/badge.svg"></a>
-<a href="#install-macos"><img alt="Platform: macOS" src="https://img.shields.io/badge/platform-macOS-lightgrey.svg"></a>
-</p>
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![CI](https://github.com/Veviloos/clickwhisper/actions/workflows/ci.yml/badge.svg)](https://github.com/Veviloos/clickwhisper/actions/workflows/ci.yml)
+[![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)](#install-macos)
 
 You send a message to your own Telegram bot, something like "find the opening hours of the library on example.org
 and send me a screenshot". An AI agent does it in a Chrome window on your Mac and reports back. When it is about to
