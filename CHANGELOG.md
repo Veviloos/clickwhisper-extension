@@ -3,6 +3,9 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.14.1
+- Phone: while a Mac is connected (green dot), chats are answered by the Mac without picking it, like the Claude app; when it is not, the phone answers itself. Devices → This phone keeps a chat on the phone.
+
 ## app 0.14.0
 - Mac tasks from the phone, like the Claude app's Devices: pick the Mac for a chat (the laptop button, or + → More → Devices). The Mac answers it with everything it can do (Chrome, using the Mac, Code, connectors) while Clickwhisper is open there; the phone shows the reply live, and Allow / Deny, Stop and Retry work from the phone. Code sessions continue from the phone on the Mac.
 - Phone: the three themes fit side by side in Settings → Appearance.

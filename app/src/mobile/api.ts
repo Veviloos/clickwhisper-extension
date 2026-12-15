@@ -163,10 +163,10 @@ const SEARCH_NOTE = '\n\nFor facts that may have changed (weather, news, prices,
 const MAX_ROUNDS = 30;
 const streams = new Map<string, AbortController>();
 
-/** On the phone there is no Chrome, Mac or Code: the Mac does those once the person picks it for the chat. */
+/** On the phone there is no Chrome, Mac or Code: a connected Mac answers instead (App.tsx target()); this is when none is. */
 const PHONE_NOTE = '\n\nThis chat runs on the person\'s phone: here you cannot open apps, browse in Chrome or use a computer. '
-  + 'If they ask for that, say in one sentence that they can pick their Mac for this chat (the laptop button at the top, or + → More → Devices) '
-  + 'and Clickwhisper on the Mac will do it, while it is open there.';
+  + 'If they ask for that, say in one sentence that Clickwhisper on their Mac does it: it answers by itself while it is open and connected '
+  + '(the laptop button at the top shows the devices).';
 /** The same loop as converse() in the Mac's main.ts, with the phone's tools (no folders, agents or permission cards). */
 async function converse(c: Conn, model: string, baseSystem: string, turns: Turn[], effort: string | undefined, send: (ev: object) => void, signal: AbortSignal, reqId: string,
   o: { search: boolean; memory: boolean; hint?: string; research: boolean }) {

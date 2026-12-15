@@ -32,7 +32,9 @@ export type Chat = { id: string; title: string; model: string; createdAt: number
   /** Incognito (the phone's ghost button): not saved, not synced, no memory. */
   incognito?: boolean;
   /** Picked on the phone (Devices): the Mac that answers this chat. at = when the phone asked for an answer; started = the last one the Mac began. */
-  remote?: { device: string; at?: number; started?: number } };
+  remote?: { device: string; at?: number; started?: number;
+    /** true: picked because the Mac was connected (picked again at each message); false: the person picked it, or picked the phone (device 'phone'). */
+    auto?: boolean } };
 export type Project = { id: string; name: string; instructions: string; files: { name: string; text: string }[]; createdAt: number; updatedAt: number; pinned?: boolean };
 export type Theme = 'system' | 'light' | 'dark';
 /** allowBypass: "Bypass permissions" may be chosen in Code (Settings → Code). trustedFolders: folders trusted for Code; folderModes: the mode last picked per folder. */

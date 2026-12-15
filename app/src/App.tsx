@@ -7,6 +7,7 @@ import { ArtifactPanel } from './Artifacts';
 import { ProjectPage, ProjectsList, systemFor } from './Projects';
 import { PluginsPage } from './Skills';
 import { MobileShell } from './mobile/Shell';
+import { online } from '../electron/sync-core';
 import { modelKey, SettingsModal, type Tab } from './Settings';
 import type { Artifact, Attachment, Chat, Mode, Model, Msg, Project, Provider, Settings, Todo, ToolRun } from './types';
 import { ago, AttachmentChip, Icon, I, Mark, confirmIt } from './ui';
@@ -59,6 +60,9 @@ function useSaved(key: 'chats' | 'projects' | 'settings', value: unknown, ready:
     return () => { clearTimeout(t); removeEventListener('beforeunload', save); };
   }, [key, value, ready]);
 }
+
+/** Picked under Devices: this chat stays on the phone, even with the Mac connected. */
+const PHONE = 'phone';
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -225,15 +229,18 @@ export default function App() {
         ...(surface === 'code' && draftFolder ? { folder: draftFolder, mode: draftMode } : { mode: chatDefault }) };
     const user: Msg = { role: 'user', text, at: now, ...(attachments.length ? { attachments } : {}) };
     // On the phone, with a Mac picked for the chat (Devices), or a Code session: the Mac answers (see the effect below run()).
-    const dev = android ? base.remote?.device ?? (base.messages.length ? null : draftDevice) ?? (base.folder ? firstMac() : null) : null;
+    const dev = android ? target(base, !base.messages.length) : null;
     if (dev) {
-      const c: Chat = { ...base, model: pick(base.model), updatedAt: now, remote: { ...base.remote, device: dev, at: now }, messages: [...base.messages, user] };
+      const auto = !(base.remote && !base.remote.auto) && !(!base.messages.length && draftDevice);
+      const c: Chat = { ...base, model: pick(base.model), updatedAt: now, remote: { ...base.remote, device: dev, at: now, auto }, messages: [...base.messages, user] };
       setChats((cs) => [c, ...cs.filter((x) => x.id !== c.id)]);
       setCurrentId(c.id);
       setView('chat');
       return;
     }
-    run({ ...base, model: pick(base.model), updatedAt: now, messages: [...base.messages, user, { role: 'assistant', text: '', at: now, streaming: true }] }, hint);
+    // A new chat started with "This phone" picked keeps it, so its next messages stay on the phone too.
+    const kept = android && !base.messages.length && draftDevice === PHONE ? { remote: { device: PHONE, auto: false } } : {};
+    run({ ...base, ...kept, model: pick(base.model), updatedAt: now, messages: [...base.messages, user, { role: 'assistant', text: '', at: now, streaming: true }] }, hint);
   }
   /** Like the Claude app's retry: the last reply is asked for again. */
   function retry() {
@@ -242,7 +249,8 @@ export default function App() {
     if (i < 0) return;
     const now = Date.now();
     // A chat the Mac answers (picked on the phone): the Mac answers again.
-    if (android && current.remote) return setChats((cs) => cs.map((c) => (c.id !== current.id ? c : { ...c, updatedAt: now, remote: { ...c.remote!, at: now }, messages: c.messages.slice(0, i + 1) })));
+    const dev = android ? target(current, false) : null;
+    if (dev) return setChats((cs) => cs.map((c) => (c.id !== current.id ? c : { ...c, updatedAt: now, remote: { auto: true, ...c.remote, device: dev, at: now }, messages: c.messages.slice(0, i + 1) })));
     run({ ...current, model: pick(current.model), updatedAt: now, messages: [...current.messages.slice(0, i + 1), { role: 'assistant', text: '', at: now, streaming: true }] });
   }
   /** Shows the chat with its new reply on the way and starts that reply. */
@@ -272,8 +280,17 @@ export default function App() {
     return () => removeEventListener('keydown', onKey);
   });
 
+  /** A connected Mac (green dot): it answers the phone's chats, like the Claude app reaching the computer. */
+  const liveMac = () => (sync.ok ? macs().find(online)?.id ?? null : null);
+  const macs = () => sync.devices.filter((d) => d.platform === 'mac' && d.id !== sync.me).sort((a, b) => b.seen - a.seen);
+  /** Where a phone chat is answered: the device picked for it under Devices, else a connected Mac, else the phone itself (null). */
+  function target(c: Chat | null, isNew: boolean): string | null {
+    const picked = c?.remote && !c.remote.auto ? c.remote.device : isNew ? draftDevice : null;
+    if (picked === PHONE) return null;
+    return picked ?? liveMac() ?? (c?.folder ? firstMac() : null);
+  }
   /** The newest Mac heard of: where the phone's Code sessions run. */
-  const firstMac = () => sync.devices.filter((d) => d.platform === 'mac' && d.id !== sync.me).sort((a, b) => b.seen - a.seen)[0]?.id ?? null;
+  const firstMac = () => macs()[0]?.id ?? null;
   // The Mac answers chats the phone sent to it, one at a time, without changing what its window shows.
   useEffect(() => {
     if (android || !ready || !sync.me || streamRef.current) return;
@@ -357,10 +374,10 @@ export default function App() {
       draftProject, setDraftProject, incognito, setIncognito,
       chatMode, setChatMode, research: !!settings.research, setResearch: (v) => setSettings((s) => ({ ...s, research: v })),
       syncOn: sync.on, sync,
-      device: inChat ? current.remote?.device ?? null : draftDevice, waiting: remoteWaiting,
+      device: target(inChat ? current : null, !inChat), waiting: remoteWaiting,
       setDevice: (id) => inChat
-        ? setChats((cs) => cs.map((c) => (c.id !== current.id ? c : { ...c, updatedAt: Date.now(), remote: id ? { ...c.remote, device: id } : undefined })))
-        : setDraftDevice(id),
+        ? setChats((cs) => cs.map((c) => (c.id !== current.id ? c : { ...c, updatedAt: Date.now(), remote: { ...c.remote, device: id ?? PHONE, auto: false } })))
+        : setDraftDevice(id ?? PHONE),
     };
     return (
       <>
