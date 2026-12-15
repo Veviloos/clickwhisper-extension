@@ -56,8 +56,10 @@ def mark2(bg, fg, acc):
     (p1, p2), end = words([("click", "InterDisplay-Black.otf", -0.035),
                            ("whisper", "InterDisplay-Thin.otf", -0.01)], 150, 60, 205)
     back = f'<rect width="1200" height="320" fill="{bg}"/>'
-    return svg(1200, 320, back + f'<path d="{p1}" fill="{fg}"/><path d="{p2}" fill="{fg}"/>'
+    out = svg(1200, 320, back + f'<path d="{p1}" fill="{fg}"/><path d="{p2}" fill="{fg}"/>'
                f'<circle cx="{end + 17:.0f}" cy="196" r="10" fill="{acc}"/>')
+    # crop to the ink with the same 48px margin on every side, so the word sits centred in its box
+    return out.replace('viewBox="0 0 1200 320" width="1200" height="320"', 'viewBox="15 46 904 238" width="904" height="238"')
 
 
 def mark2_icon(bg, fg, acc):
