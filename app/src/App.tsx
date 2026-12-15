@@ -495,7 +495,7 @@ function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a
           ) : (
             <>
               <b>{label(r.title) || t('Use Chrome')}</b>
-              <span className="muted tool-sub">· {!r.title || r.title.t === 'Use Chrome' ? count(r.steps.length, '1 step', '{n} steps') : r.task}{r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
+              <span className="muted tool-sub">· {!r.title || r.title.t === 'Use Chrome' || r.group ? count(r.steps.length, '1 step', '{n} steps') : r.task}{r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
             </>
           )}
           <Icon d={I.chevron} size={14} />
@@ -507,7 +507,7 @@ function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a
           </div>
         ) : open ? (
           <div className="tool-body">
-            <div className="tool-task">{r.task}</div>
+            {r.task && <div className="tool-task">{r.task}</div>}
             <ol>{r.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
             {r.done && <div className="tool-result">{r.done.text}</div>}
           </div>

@@ -11,6 +11,8 @@ export type Artifact = { id: string; title: string; type: 'html' | 'markdown' | 
 /** A tool used inside a reply (Chrome, search, the Mac, code, a connector…) or an artifact. at: where in the reply's text it happened. */
 export type ToolRun = {
   id: string; task: string; at: number; steps: string[]; kind?: 'search' | 'artifact'; title?: Label;
+  /** Shown as one block for several uses in a row (built for display, not stored). */
+  group?: boolean;
   ask?: { tok: string; title: Label; text: string; always?: Label };
   done?: { ok: boolean; text: string; links?: Source[] };
   artifact?: Artifact;

@@ -36,6 +36,8 @@ All notable changes to this project are written down here. The format follows
   the login keychain through Apple's `security` tool (AES-256-GCM); the old file is moved over once.
 - `app/` 0.4.3: using the Mac asks once per app for the whole chat (like the Claude app), not before every click; a
   click is matched to the app window under it, not to the Dock that lies over the whole screen.
+- `app/` 0.4.4: several uses of the same tool in a row (e.g. clicks on the Mac) show as one block with all the steps,
+  like the Claude app.
 - Bridge: a second socket, `run/app.sock`, for the Mac app. Its tasks, steps and approvals go to the app only.
 
 ### Changed

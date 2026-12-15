@@ -60,16 +60,29 @@ export function withCites(slice: string, from: number, cites: Cite[] = []) {
   return out;
 }
 
-/** The reply's text cut at the places where Chrome tasks ran, in order. */
+/** The reply's text cut at the places where tools ran, in order. */
 export function segments(m: Msg): (string | ToolRun)[] {
   const out: (string | ToolRun)[] = [];
   let pos = 0;
   for (const t of m.tools ?? []) {
     const at = Math.min(Math.max(t.at, pos), m.text.length);
     if (at > pos) out.push(withCites(m.text.slice(pos, at), pos, m.cites));
-    out.push(t);
+    const prev = out[out.length - 1];
+    // Like the Claude app: uses of the same tool with no text between them show as one block with all their steps.
+    if (at === pos && typeof prev === 'object' && sameTool(prev, t)) out[out.length - 1] = merge(prev, t);
+    else out.push(t);
     pos = at;
   }
   if (pos < m.text.length) out.push(withCites(m.text.slice(pos), pos, m.cites));
   return out;
+}
+
+const sameTool = (a: ToolRun, b: ToolRun) => !a.kind && !b.kind && (a.title?.t ?? 'Use Chrome') === (b.title?.t ?? 'Use Chrome') && a.title?.name === b.title?.name;
+const asSteps = (r: ToolRun) => (r.group ? r.steps : [r.task, ...r.steps].filter(Boolean));
+function merge(a: ToolRun, b: ToolRun): ToolRun {
+  return {
+    ...a, group: true, task: '', steps: [...asSteps(a), ...asSteps(b)],
+    ask: b.ask ?? a.ask,
+    done: b.done && { ...b.done, ok: (a.done?.ok ?? true) && b.done.ok },
+  };
 }
