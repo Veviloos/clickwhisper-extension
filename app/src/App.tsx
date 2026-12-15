@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { readAll, useFileDrop } from './files';
 import { groupChats, titleFrom } from './history';
 import Markdown from './Markdown';
-import { addArtifact, addCite, applyTool, historyText, label, segments, summary } from './tools';
+import { addArtifact, addCite, applyTool, historyText, label, newest, segments, summary } from './tools';
 import { ArtifactPanel } from './Artifacts';
 import { ProjectPage, ProjectsList, systemFor } from './Projects';
 import { PluginsPage } from './Skills';
@@ -513,9 +513,9 @@ function useEscape(open: boolean, close: () => void) {
 }
 
 /* Like the Claude app's model menu: the main models with a line on what each is for, then Effort and More models. */
-const FAMILIES: [RegExp, string][] = [
-  [/fable/i, 'For your toughest challenges'], [/opus/i, 'For complex work and everyday tasks'],
-  [/sonnet/i, 'Most efficient for simpler tasks'], [/haiku/i, 'Fastest for quick answers'],
+const FAMILIES: [string, string][] = [
+  ['fable', 'For your toughest challenges'], ['opus', 'For complex work and everyday tasks'],
+  ['sonnet', 'Most efficient for simpler tasks'], ['haiku', 'Fastest for quick answers'],
 ];
 const EFFORTS: [string, string][] = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
 /** Anthropic's default effort: medium on Opus 5.5 and Haiku 5.5, high on the others. */
@@ -532,7 +532,7 @@ function ModelPicker({ value, onChange, models, errors, names, onManage, effort,
   // Main list: the newest model of each Claude family (the API lists newest first); with other providers, the first few.
   const claude = models.filter((m) => m.provider === 'anthropic');
   const main = claude.length
-    ? FAMILIES.map(([re, desc]) => ({ m: claude.find((x) => re.test(x.id)), desc })).filter((x): x is { m: Model; desc: string } => !!x.m)
+    ? FAMILIES.map(([family, desc]) => ({ m: newest(claude, family), desc })).filter((x): x is { m: Model; desc: string } => !!x.m)
     : models.slice(0, 4).map((m) => ({ m, desc: '' }));
   if (current && !main.some((x) => x.m === current)) main.unshift({ m: current, desc: '' });
   const needle = q.trim().toLowerCase();

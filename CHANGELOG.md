@@ -3,6 +3,11 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.9.1
+
+- Found while testing on a Mac: the model menu shows the newest model of each Claude family (it took older ones, because the API does not list them by version).
+- "Allowed automatically" shows in Greek too.
+
 ## app 0.9.0
 
 Chat works like the Claude app:

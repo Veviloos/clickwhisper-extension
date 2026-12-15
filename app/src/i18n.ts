@@ -162,6 +162,8 @@ export function step(s: string): string {
   if (m) return `Αλλαγή ${m[1]} (+${m[2]} −${m[3]})`;
   m = /^Ran (.+) → exit (\d+)$/.exec(s);
   if (m) return `Εκτέλεση ${m[1]} → κωδικός ${m[2]}`;
+  m = /^Allowed automatically: (.+)$/.exec(s);
+  if (m) return `Επιτράπηκε αυτόματα: ${step(m[1])}`;
   m = /^Open (.+)$/.exec(s);
   if (m) return `Άνοιγμα ${m[1]}`;
   // A helper agent's tool title, sent as English text ("Read app.js").

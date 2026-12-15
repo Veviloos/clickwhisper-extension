@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { summary, addArtifact, addCite, applyTool, historyText, segments, withCites } from './tools.ts';
+import { newest, summary, addArtifact, addCite, applyTool, historyText, segments, withCites } from './tools.ts';
 
 let m: any = { role: 'assistant', text: 'Let me look.', at: 0 };
 m = applyTool(m, { id: 'r1', start: 'weather Berlin' });
@@ -49,4 +49,7 @@ assert.equal(gs[2].trim(), 'Done: 342.');
 assert.deepEqual(gs[1].titles.map((x: any) => x.t), ['Use the Mac', 'Use the Mac', 'Use Chrome']);
 assert.equal(summary([{ t: 'Run command' }, { t: 'Run command' }, { t: 'Read {name}', name: 'a' }, { t: 'Use {name}', name: 'Slack' }]), 'Ran 2 commands, read 1 file, used Slack');
 assert.equal(summary([]), '');
+const ids = ['claude-opus-4-5-20251101', 'claude-fable-5', 'claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-4-6', 'claude-sonnet-5-5', 'claude-haiku-4-5-20251001', 'claude-haiku-5-5', 'claude-3-opus-20240229'].map((id) => ({ id }));
+assert.deepEqual(['fable', 'opus', 'sonnet', 'haiku'].map((f) => newest(ids, f)?.id), ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+assert.equal(newest([{ id: 'gpt-5' }], 'opus'), undefined);
 console.log('tools self-check ok');

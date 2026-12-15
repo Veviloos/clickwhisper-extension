@@ -115,3 +115,12 @@ export function summary(titles: Label[]): string {
   const s = parts.join(', ');
   return s ? s[0].toUpperCase() + s.slice(1) : '';
 }
+
+/** The newest model of a family by the version in its id ("claude-opus-5-5" beats "claude-opus-4-5-20251101"); the API's order is not by version. */
+export function newest<T extends { id: string }>(models: T[], family: string): T | undefined {
+  const ver = (id: string) => {
+    const m = new RegExp(`${family}-(\\d{1,2})(?:-(\\d{1,2}))?(?!\\d)`, 'i').exec(id);
+    return m ? Number(m[1]) * 100 + Number(m[2] ?? 0) : -1;
+  };
+  return models.filter((m) => ver(m.id) >= 0).sort((a, b) => ver(b.id) - ver(a.id) || a.id.length - b.id.length)[0];
+}
