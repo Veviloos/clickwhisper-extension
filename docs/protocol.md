@@ -40,10 +40,10 @@ Extension → bridge:
 | `{type:"hello", version}` | On connect. |
 | `{type:"started", id}` | |
 | `{type:"step", id, text}` | A short step, at most 300 characters. The bridge throttles them. |
-| `{type:"approval_request", requestId, id, kind, url, detail}` | `kind` is `submit`, `send`, `delete`, `upload`, `download`, `site` or `other`. |
+| `{type:"approval_request", requestId, id, kind, url, detail}` | `kind` is `submit`, `send`, `delete`, `upload`, `download`, `site` or `other`. The bridge asks one short question with the site's host name, adds the detail only when it says something new, and always names another site a form would send to. |
 | `{type:"forbidden", id, kind, url, detail}` | `kind` is `payment`, `password`, `2fa` or `permission_grant`. Never done. This is only a notice; the task stops at that step. |
 | `{type:"screenshot", id, caption, jpegBase64}` | JPEG, about 2 MB at most. |
-| `{type:"file", id, name}` | A bare file name only, saved after the owner's Yes. The bridge looks for it in `~/Downloads/clickwhisper`, refuses anything else, says where it is and sends a copy only on a second Yes. |
+| `{type:"file", id, name, path}` | A bare file name, saved after the owner's Yes, and Chrome's full path for it. The bridge looks for it in `~/Downloads/clickwhisper`, refuses anything else, says where it is and sends a copy only on a second Yes. If another extension made Chrome save it straight into `~/Downloads`, the bridge first moves it into `~/Downloads/clickwhisper` (never over an existing file: `name (1).ext`); a file in any other folder is refused. |
 | `{type:"cost", id, usd, inputTokens, outputTokens}` | `usd` is the task's total so far. The bridge shows the last one under the result. |
 | `{type:"result", id, ok, text}` | Ends the task. |
 | `{type:"status", busy, id?, task?, step?, elapsedSec?, usd?}` | |

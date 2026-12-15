@@ -116,10 +116,10 @@ export function saveConfig(p, config) {
 
 // ---------- files only from downloads ----------
 // Returns {buf, name} or {err}. Never opens anything outside downloads.
+const badName = (name) => typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name.includes('..') || path.basename(name) !== name;
+
 export async function readDownload(p, name) {
-  if (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name.includes('..') || path.basename(name) !== name) {
-    return { err: 'name not allowed' };
-  }
+  if (badName(name)) return { err: 'name not allowed' };
   let realDl;
   try {
     // The folder itself must not be a symlink: it could lead anywhere.
@@ -145,6 +145,35 @@ export async function readDownload(p, name) {
   }
 }
 
+// Another extension can make Chrome save a download straight into ~/Downloads (not our folder).
+// Moves such a file into downloads, never overwriting; returns {name} or {err}.
+export async function moveIntoDownloads(p, name, src) {
+  if (badName(name) || path.basename(src) !== name) return { err: 'name not allowed' };
+  const dl = path.resolve(p.downloads);
+  const dir = path.dirname(path.resolve(src));
+  if (dir === dl) return { name };
+  if (dir !== path.dirname(dl)) return { err: 'saved outside the Downloads folder' };
+  let st;
+  try { st = await fsp.lstat(src); } catch (e) { return { err: `cannot open (${e.code})` }; }
+  if (st.isSymbolicLink()) return { err: 'symlink' };
+  if (!st.isFile()) return { err: 'not a regular file' };
+  if (st.nlink > 1) return { err: 'hard link' };
+  if (st.size > MAX_DOC) return { err: 'over 50 MB' };
+  try {
+    await fsp.mkdir(dl, { recursive: true });
+    if ((await fsp.lstat(dl)).isSymbolicLink()) return { err: 'downloads folder is a symlink, outside downloads' };
+  } catch (e) { return { err: `cannot create the downloads folder (${e.code})` }; }
+  const { name: stem, ext } = path.parse(name);
+  for (let i = 0; i < 100; i++) {
+    const to = i ? `${stem} (${i})${ext}` : name;
+    if (to.length > 255) break;
+    try { await fsp.lstat(path.join(dl, to)); continue; } catch (e) { if (e.code !== 'ENOENT') return { err: `cannot check the name (${e.code})` }; }
+    try { await fsp.rename(src, path.join(dl, to)); } catch (e) { return { err: `cannot move (${e.code})` }; }
+    return { name: to, moved: true };
+  }
+  return { err: 'too many files with that name' };
+}
+
 // ---------- Telegram ----------
 export function telegramApi(token, fetchImpl = fetch) {
   return async (method, body) => {
@@ -164,6 +193,32 @@ export function telegramApi(token, fetchImpl = fetch) {
 // Telegram gets plain text (no parse_mode), so drop Markdown bold markers the model adds.
 export const plain = (s) => String(s ?? '').replace(/\*\*(.+?)\*\*/gs, '$1').replace(/__(.+?)__/gs, '$1');
 const cut = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+
+// ---------- approval question: plain words, each thing once ----------
+const ASK = { site: '🌐 Open', submit: '📝 Submit the form on', send: '✉️ Send on', delete: '🗑 Delete on', upload: '📤 Upload a file to', download: '⬇️ Download a file from' };
+const URL_RE = /https?:\/\/[^\s«»"'()<>]+/gi;
+const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
+
+export function approvalText(kind, url, detail) {
+  const host = hostOf(url);
+  const lines = [`${Object.hasOwn(ASK, kind) ? ASK[kind] : '❓ Allow this step on'} ${cut(host || url, 100)}?`];
+  const d = String(detail ?? '').trim();
+  const bare = d.replace(URL_RE, ' ');
+  const file = /^Download (.+)$/.exec(d);
+  const button = /^click\b[^«]*«([^»]*[^»\s][^»]*)»/i.exec(bare);
+  const rest = bare.replace(/^Open a site that is not on the list:/, '').replace(/«\s*»/g, '');
+  let clean = rest;
+  for (let prev; prev !== clean;) { prev = clean; clean = clean.replace(/\(\s*\)/g, ''); }
+  clean = clean.replace(/\s+/g, ' ').replace(/ \)/g, ')').trim();
+  if (file && !/https?:\/\//i.test(file[1])) lines.push(`File: ${cut(file[1], 200)}`);
+  else if (button) lines.push(`Button: «${cut(button[1].trim(), 150)}»`);
+  else if (clean) lines.push(cut(clean, 200));
+  // Safety: a form posting to another site must stay visible.
+  const away = [...new Set((d.match(URL_RE) ?? []).map(hostOf).filter((h) => h && h !== host))].slice(0, 3);
+  for (const h of away) lines.push(`Goes to ${cut(h, 100)}`);
+  lines.push('', 'No answer in 10 minutes = No.');
+  return lines.join('\n');
+}
 
 const HELP = [
   `${PROJECT}: send me a task in plain text and I'll start on it.`,
@@ -308,7 +363,7 @@ export class Bridge {
     if (a.messageId) {
       try { await this.api('editMessageReplyMarkup', { chat_id: this.owner, message_id: a.messageId, reply_markup: { inline_keyboard: [] } }); } catch (e) { this.log(e); }
     }
-    return this.send(timedOut ? '⏱ No answer in 10′, so: No.' : approved ? '✅ Approved.' : '❌ Declined.');
+    return this.send(timedOut ? '⏱ No answer, so I won\'t.' : approved ? '✅ OK, going ahead.' : '❌ OK, I won\'t.');
   }
 
   // ---- extension -> bridge (all texts are DATA, no parse_mode) ----
@@ -373,7 +428,7 @@ export class Bridge {
     a.timer = setTimeout(() => this.resolveApproval(tok, false, true), APPROVAL_MS);
     this.approvals.set(tok, a);
     const sent = await this.send(
-      `❓ Needs your approval (${cut(m.kind, 30)}):\n${cut(m.url, 300)}\n${cut(m.detail, 1500)}\n\nNo answer in 10′ means No.`,
+      approvalText(m.kind, m.url, m.detail),
       { reply_markup: { inline_keyboard: [[{ text: '✅ Yes', callback_data: `ap:${tok}:y` }, { text: '❌ No', callback_data: `ap:${tok}:n` }]] } },
     );
     if (sent) a.messageId = sent.message_id;
@@ -392,7 +447,18 @@ export class Bridge {
 
   // A file is on the Mac: say where, and send a copy to Telegram only if the owner says Yes.
   async offerCopy(m) {
-    const r = await readDownload(this.paths, m.name);
+    let name = m.name;
+    if (typeof m.path === 'string') {
+      const mv = await moveIntoDownloads(this.paths, m.name, m.path);
+      const shown = cut(path.basename(m.path), 100);
+      if (mv.err) {
+        this.log('file not moved:', JSON.stringify(shown), mv.err);
+        return this.send(`⛔ I won't offer the file ${shown} (${mv.err}).`);
+      }
+      if (mv.moved) this.log('file moved into downloads:', JSON.stringify(mv.name));
+      name = mv.name;
+    }
+    const r = await readDownload(this.paths, name);
     if (r.err) {
       this.log('file rejected:', JSON.stringify(cut(m.name, 300)), r.err);
       return this.send(`⛔ I won't offer the file (${r.err}).`);
@@ -417,7 +483,7 @@ Send a copy here?`, {
     if (c.messageId) {
       try { await this.api('editMessageReplyMarkup', { chat_id: this.owner, message_id: c.messageId, reply_markup: { inline_keyboard: [] } }); } catch (e) { this.log(e); }
     }
-    if (!yes) return this.send(timedOut ? '⏱ No answer in 10′, so no copy. The file stays on the Mac.' : 'OK, no copy. The file stays on the Mac.');
+    if (!yes) return this.send(timedOut ? '⏱ No answer, so no copy. The file stays on the Mac.' : 'OK, no copy. The file stays on the Mac.');
     return this.sendFile({ name: c.name });
   }
 

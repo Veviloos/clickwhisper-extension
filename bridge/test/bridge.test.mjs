@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import { spawnSync } from 'node:child_process';
-import { Bridge, getPaths, loadSettings, checkLimits, createLogger, readDownload, APPROVAL_MS, STEP_THROTTLE_MS } from '../bridge.mjs';
+import { Bridge, getPaths, loadSettings, checkLimits, createLogger, readDownload, approvalText, APPROVAL_MS, STEP_THROTTLE_MS } from '../bridge.mjs';
 
 const OWNER = 111;
 const STRANGER = 999;
@@ -125,6 +125,26 @@ test('button from another ID is ignored; the owner\'s works once', async () => {
   assert.equal(calls.filter((c) => c.method === 'answerCallbackQuery').at(-1).body.text, 'Expired or already answered');
 });
 
+test('approval question: plain words, each thing once, another site stays visible', async () => {
+  assert.equal(approvalText('site', 'https://news.example.com/a?b=1', 'Open a site that is not on the list: https://news.example.com/a?b=1'),
+    '🌐 Open news.example.com?\n\nNo answer in 10 minutes = No.');
+  assert.equal(approvalText('submit', 'https://shop.example.com/login', 'click button «Login» (it submits its form (POST «https://shop.example.com/authenticate»))'),
+    '📝 Submit the form on shop.example.com?\nButton: «Login»\n\nNo answer in 10 minutes = No.');
+  assert.equal(approvalText('submit', 'https://shop.example.com/login', 'click button «Login» (it submits its form (POST «https://evil.example.net/collect»))'),
+    '📝 Submit the form on shop.example.com?\nButton: «Login»\nGoes to evil.example.net\n\nNo answer in 10 minutes = No.');
+  assert.equal(approvalText('download', 'https://files.example.com/x', 'Download Images.txt'),
+    '⬇️ Download a file from files.example.com?\nFile: Images.txt\n\nNo answer in 10 minutes = No.');
+  assert.match(approvalText('constructor', 'not a url', 'press Enter'), /^❓ Allow this step on not a url\?\npress Enter\n/);
+  assert.match(approvalText('send', 'https://m.example.com', 'press Enter (it submits its form (GET «https://m.example.com/s»))'), /^✉️ Send on m\.example\.com\?\npress Enter \(it submits its form \(GET\)\)\n\n/);
+
+  const { b, ext, texts } = setup();
+  b.ext = ext;
+  await b.handleExtMessage({ type: 'approval_request', requestId: 'r', id: 't', kind: 'site', url: 'https://a.example.com/x', detail: 'Open a site that is not on the list: https://a.example.com/x' });
+  assert.ok(!texts().at(-1).includes('https://'), 'the URL is not repeated');
+  await b.handleUpdate(cb(OWNER, [...b.approvals.keys()].map((k) => `ap:${k}:y`)[0]));
+  assert.equal(texts().at(-1), '✅ OK, going ahead.');
+});
+
 test('no answer in 10′ gives approved:false (fake timers)', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   try {
@@ -137,7 +157,7 @@ test('no answer in 10′ gives approved:false (fake timers)', async () => {
     mock.timers.tick(1);
     await flush(); await flush();
     assert.deepEqual(ext.sent, [{ type: 'approval', requestId: 'r2', approved: false }]);
-    assert.match(texts().at(-1), /No answer in 10′, so: No/);
+    assert.equal(texts().at(-1), "⏱ No answer, so I won't.");
     assert.equal(b.approvals.size, 0);
   } finally { mock.timers.reset(); }
 });
@@ -237,6 +257,61 @@ test('file: only regular files inside downloads', async () => {
   fs.rmSync(p.downloads, { recursive: true });
   fs.symlinkSync(outside, p.downloads);
   assert.match((await readDownload(p, 'secret.txt')).err, /outside/);
+});
+
+test('file saved straight into ~/Downloads (another extension renamed it): moved into downloads, then offered', async () => {
+  const { b, p, base, calls, texts } = setup();
+  const docs = () => calls.filter((c) => c.method === 'sendDocument');
+  // setup(): downloads = <base>/downloads, so <base> plays ~/Downloads.
+  fs.writeFileSync(path.join(base, 'Images (1).txt'), 'hello');
+  await b.handleExtMessage({ type: 'file', id: 't', name: 'Images (1).txt', path: path.join(base, 'Images (1).txt') });
+  assert.ok(!fs.existsSync(path.join(base, 'Images (1).txt')), 'no longer in ~/Downloads');
+  assert.equal(fs.readFileSync(path.join(p.downloads, 'Images (1).txt'), 'utf8'), 'hello');
+  const offer = calls.at(-1);
+  assert.match(offer.body.text, /Saved on the Mac: .*Images \(1\)\.txt\nSend a copy here\?/);
+  await b.handleUpdate(cb(OWNER, offer.body.reply_markup.inline_keyboard[0][0].callback_data));
+  assert.equal(docs().length, 1);
+  assert.equal(await docs()[0].body.get('document').text(), 'hello');
+
+  // Same name again: never overwrites, takes " (1)".
+  fs.writeFileSync(path.join(base, 'Images (1).txt'), 'second');
+  await b.handleExtMessage({ type: 'file', id: 't', name: 'Images (1).txt', path: path.join(base, 'Images (1).txt') });
+  assert.equal(fs.readFileSync(path.join(p.downloads, 'Images (1).txt'), 'utf8'), 'hello');
+  assert.equal(fs.readFileSync(path.join(p.downloads, 'Images (1) (1).txt'), 'utf8'), 'second');
+  assert.match(calls.at(-1).body.text, /Images \(1\) \(1\)\.txt/);
+  const no = async () => b.handleUpdate(cb(OWNER, calls.at(-1).body.reply_markup.inline_keyboard[0][1].callback_data));
+  await no(); // answer, so no 10′ timer is left open
+
+  // Already in downloads: as before, nothing moves.
+  fs.writeFileSync(path.join(p.downloads, 'r.csv'), 'x');
+  await b.handleExtMessage({ type: 'file', id: 't', name: 'r.csv', path: path.join(p.downloads, 'r.csv') });
+  assert.match(calls.at(-1).body.text, /Saved on the Mac: .*r\.csv/);
+  await no();
+
+  // Refused: symlink, another folder, a basename that differs from name, a hard link.
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-'));
+  fs.writeFileSync(path.join(outside, 'secret.txt'), 'SECRET');
+  fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(base, 'link.txt'));
+  fs.writeFileSync(path.join(base, 'real.txt'), 'r');
+  fs.linkSync(path.join(outside, 'secret.txt'), path.join(base, 'hard.txt'));
+  const before = texts().length;
+  for (const [name, src] of [
+    ['link.txt', path.join(base, 'link.txt')],
+    ['secret.txt', path.join(outside, 'secret.txt')],
+    ['other.txt', path.join(base, 'real.txt')],
+    ['hard.txt', path.join(base, 'hard.txt')],
+    ['passwd', '/etc/passwd'],
+  ]) {
+    await b.handleExtMessage({ type: 'file', id: 't', name, path: src });
+    const t = texts().at(-1);
+    assert.match(t, /^⛔ I won't offer the file /, name);
+    assert.ok(!t.includes(outside) && !t.includes(base), 'only the basename, never the path');
+  }
+  assert.equal(texts().length - before, 5);
+  assert.ok(fs.lstatSync(path.join(base, 'link.txt')).isSymbolicLink());
+  assert.ok(fs.existsSync(path.join(outside, 'secret.txt')) && fs.existsSync(path.join(base, 'real.txt')) && fs.existsSync(path.join(base, 'hard.txt')));
+  assert.deepEqual(fs.readdirSync(p.downloads).sort(), ['Images (1) (1).txt', 'Images (1).txt', 'r.csv']);
+  assert.equal(docs().length, 1, 'no sendDocument for refused files');
 });
 
 test('permissions: secrets/config 0644 refuses to start', () => {

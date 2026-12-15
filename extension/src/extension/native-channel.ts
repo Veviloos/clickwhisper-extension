@@ -483,5 +483,6 @@ function reportFile(downloadId: number, filename: string): void {
   if (!entry) return;
   downloads.delete(downloadId);
   const name = baseName(filename);
-  if (name) post({ type: 'file', id: entry.taskId, name });
+  // Full path too: another extension can rename a download into ~/Downloads; the bridge then moves it into our folder.
+  if (name) post({ type: 'file', id: entry.taskId, name, path: filename });
 }

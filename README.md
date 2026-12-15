@@ -78,7 +78,8 @@ What it is built to handle:
   through native messaging and a Unix socket in a `0700` folder.
 - **Files stay in one folder, and you choose.** A download waits for your Yes before Chrome writes it, then lands
   in `~/Downloads/clickwhisper`. The bot says where it is and sends a copy to Telegram only if you say Yes again. It
-  refuses paths, `..`, symlinks, hard links and anything over 50 MB.
+  refuses paths, `..`, symlinks, hard links and anything over 50 MB. If another extension makes Chrome save the
+  file straight into `~/Downloads`, the bridge moves it into `~/Downloads/clickwhisper` first.
 - **Secrets stay out of the repo and the logs.** The bot token lives in `~/clickwhisper/secrets.env` (`0600`). The
   bridge will not start if that file or `config.json` can be read by others, and its log masks tokens and API keys.
 - **No telemetry.** The extension talks to your model provider and the sites it opens. Nothing goes to us.

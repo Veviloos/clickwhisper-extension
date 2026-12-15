@@ -15,6 +15,13 @@ All notable changes to this project are written down here. The format follows
 
 ### Fixed
 
+- A download that another extension (for example Claude in Chrome) made Chrome save straight into `~/Downloads`
+  is now moved into `~/Downloads/clickwhisper`, and you are asked about a copy as usual. Nothing is overwritten:
+  a second file with the same name gets ` (1)`. A file anywhere else is refused, and the bot says so.
+- The approval question in Telegram is short and plain: one line such as `🌐 Open example.com?` or
+  `📝 Submit the form on example.com?`, at most one detail (`Button: «Login»`, `File: report.pdf`), and no URL
+  shown twice. A form that would send to another site still says `Goes to <that site>`. The answers read
+  `✅ OK, going ahead.`, `❌ OK, I won't.` and `⏱ No answer, so I won't.`
 - Task results no longer show raw `**` markers; the bridge sends plain text and now drops Markdown bold.
 - The native host no longer exits when the bridge restarts: it keeps Chrome's port open and connects again every 2 s,
   so the extension needs no reload after a bridge update.
