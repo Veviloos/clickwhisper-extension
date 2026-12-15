@@ -105,7 +105,11 @@ describe('native channel', () => {
   it("closes the previous task's tabs when the next task starts", async () => {
     const { listenForBridge, TASK_NOTE } = await import('../native-channel');
     const release = vi.fn(async () => undefined);
-    const manager = { external: new Map(), scope: { add: async () => undefined, release }, handle: vi.fn(async () => undefined) };
+    const manager = {
+      external: new Map(),
+      scope: { add: async () => undefined, release },
+      handle: vi.fn(async () => undefined),
+    };
     store['ba.lastTask'] = { conversationId: 'conv-0', tabId: 5 };
     listenForBridge(manager as never);
     onMessage({ type: 'task', id: 'a', text: 'one', model: 'sonnet', limits: {}, allowlist: [] });
@@ -135,7 +139,9 @@ describe('native channel', () => {
 
     // Chrome asks the gate for the name; no file is written until it answers.
     const suggestions: Array<{ filename: string } | undefined> = [];
-    expect(onDownload!({ id: 1, url: 'https://example.com/notes.txt', filename: 'notes.txt' }, s => suggestions.push(s))).toBe(true);
+    expect(
+      onDownload!({ id: 1, url: 'https://example.com/notes.txt', filename: 'notes.txt' }, s => suggestions.push(s)),
+    ).toBe(true);
     const question = sent.find(m => m.type === 'approval_request');
     expect(question).toMatchObject({ kind: 'download' });
     expect(suggestions).toEqual([]);
@@ -175,4 +181,3 @@ describe('native channel', () => {
     expect(sent.find(m => m.type === 'file')).toBeUndefined();
   });
 });
-

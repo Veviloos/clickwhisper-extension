@@ -455,7 +455,11 @@ const TASK_FOLDER = 'clickwhisper';
 
 /** A file name kept to one plain name: no folders, no leading dot. */
 function plainName(name: string): string {
-  return baseName(name).replace(/[\\/:\0]/g, '_').replace(/^\.+/, '') || 'download';
+  return (
+    baseName(name)
+      .replace(/[\\/:\0]/g, '_')
+      .replace(/^\.+/, '') || 'download'
+  );
 }
 
 function watchDownloads(): void {
