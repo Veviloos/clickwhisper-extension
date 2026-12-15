@@ -1,4 +1,10 @@
-# Clickwhisper
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/wordmark-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/wordmark-light.svg">
+    <img alt="Clickwhisper" src="assets/brand/wordmark-light.svg" width="420">
+  </picture>
+</h1>
 
 Control your Chrome from Telegram — it clicks for you and asks before anything that matters.
 

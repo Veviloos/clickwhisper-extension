@@ -10,7 +10,9 @@ The original project did not ship a NOTICE file. This file was added by the
 Clickwhisper contributors to state the origin of the code, as section 4 of the
 Apache License asks for modified works. Modified files carry a line
 "Modified by Clickwhisper contributors, 2026: ..." at the top; new files carry
-their own Apache-2.0 header.
+their own Apache-2.0 header. The icons and logo are original Clickwhisper
+artwork (sources in ../assets/brand/). The wordmark uses the Inter Display
+typeface by Rasmus Andersson (SIL Open Font License 1.1), converted to paths.
 
 "Nanobrowser" and its logo belong to their owners. This project is not
 affiliated with or endorsed by the Nanobrowser project.

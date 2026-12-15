@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <!-- Clickwhisper page background (welcome and microphone pages): Bone with a faint warm glow. -->
+  <defs>
+    <radialGradient id="a" cx="0.88" cy="0.08" r="0.7">
+      <stop offset="0" stop-color="#FF5A1F" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#FF5A1F" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="#EDEAE3"/>
+  <rect width="1600" height="900" fill="url(#a)"/>
+</svg>

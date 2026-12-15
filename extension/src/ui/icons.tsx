@@ -1,4 +1,4 @@
-// Modified by Clickwhisper contributors, 2026: the logo's text is this project's name.
+// Modified by Clickwhisper contributors, 2026: this project's wordmark, in a light and a dark version.
 // Line icons for the panel and the settings page: 24-unit strokes in the text colour, hidden from assistive
 // technology (the button around each one carries the label). Drawn for this project.
 import type { ReactNode, SVGProps } from 'react';
@@ -218,15 +218,24 @@ export function LogoMark({ size = 20, className = '' }: { size?: number; classNa
   return <img src="/icon-128.png" alt="" width={size} height={size} className={`shrink-0 ${className}`} />;
 }
 
-/** The brand's horizontal logo: the mark and "Clickwhisper". */
+/** The brand's horizontal logo, the "clickwhisper" wordmark: dark letters in light mode, light letters in dark mode. */
 export function Logo({ height = 28, className = '' }: { height?: number; className?: string }) {
   return (
-    <img
-      src="/brand/logo-horizontal.png"
-      alt="Clickwhisper"
-      height={height}
-      style={{ height, width: 'auto' }}
-      className={className}
-    />
+    <>
+      <img
+        src="/brand/logo-horizontal.png"
+        alt="Clickwhisper"
+        height={height}
+        style={{ height, width: 'auto' }}
+        className={`dark:hidden ${className}`}
+      />
+      <img
+        src="/brand/logo-horizontal-dark.png"
+        alt="Clickwhisper"
+        height={height}
+        style={{ height, width: 'auto' }}
+        className={`hidden dark:block ${className}`}
+      />
+    </>
   );
 }

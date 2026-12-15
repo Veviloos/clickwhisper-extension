@@ -15,5 +15,11 @@ first line ("Modified by Clickwhisper contributors, 2026: ..."); files we
 added carry their own Apache-2.0 header. The bridge in bridge/ was written for
 Clickwhisper.
 
+The Clickwhisper icons and logo (assets/brand/, and the PNG files made from
+them in extension/public/) were made for this project and are licensed under
+Apache-2.0 like the code. The wordmark is set in Inter Display by Rasmus
+Andersson (https://rsms.me/inter/), licensed under the SIL Open Font License
+1.1, with the letters converted to paths.
+
 "Nanobrowser" and its logo belong to their owners. This project is not
 affiliated with or endorsed by the Nanobrowser project.

@@ -1,5 +1,6 @@
 // Modified by Clickwhisper contributors, 2026: the project's name from project.config.ts in the manifest and UI strings,
-// and the manifest's optional `key` from CLICKWHISPER_EXTENSION_KEY (a fixed extension ID for native messaging).
+// and the manifest's optional `key` from CLICKWHISPER_EXTENSION_KEY (a fixed extension ID for native messaging);
+// this project's icons in 16/32/48/128 (sources in ../assets/brand/).
 import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig } from 'wxt';
@@ -36,8 +37,8 @@ export default defineConfig({
     minimum_chrome_version: '125',
     host_permissions: ['<all_urls>'],
     ...permissionLists(productPermissions ? 'product' : 'autorun'),
-    action: { default_icon: 'icon-32.png', default_title: '__MSG_actionTitle__' },
-    icons: { 128: 'icon-128.png' },
+    action: { default_icon: { 16: 'icon-16.png', 32: 'icon-32.png' }, default_title: '__MSG_actionTitle__' },
+    icons: { 16: 'icon-16.png', 32: 'icon-32.png', 48: 'icon-48.png', 128: 'icon-128.png' },
     commands: {
       'open-panel': { suggested_key: { default: 'Alt+Shift+N' }, description: '__MSG_commandOpenPanel__' },
       'open-test-panel': { description: 'Open the browser control test panel (developers)' },

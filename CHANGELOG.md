@@ -17,6 +17,7 @@ The first public version.
   time, cost and steps).
 - Greek and German words for the write classifier.
 - The bridge checks the limits in `config.json` when it starts and names the wrong value.
+- Our own icons and logo.
 
 ### Removed
 
