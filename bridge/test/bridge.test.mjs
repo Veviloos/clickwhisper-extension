@@ -530,3 +530,14 @@ test('plain() drops Markdown bold markers', async () => {
   assert.equal(plain('a __b__ c'), 'a b c');
   assert.equal(plain('2 * 3 = 6'), '2 * 3 = 6');
 });
+
+test('"Started." is sent before the task reaches the extension, so a quick refusal comes after it', async () => {
+  const { b, ext, texts } = setup();
+  const seen = [];
+  ext.write = (l) => { seen.push(texts().slice()); ext.sent.push(JSON.parse(l)); };
+  b.ext = ext;
+  await b.handleUpdate(msg(OWNER, 'hi'));
+  assert.deepEqual(seen[0], ['Started.']);
+  assert.equal(ext.sent[0].type, 'task');
+  b.endTask(); // clears the task's 15-minute timer
+});

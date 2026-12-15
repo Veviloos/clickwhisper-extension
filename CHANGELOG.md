@@ -19,6 +19,8 @@ All notable changes to this project are written down here. The format follows
 
 ### Fixed
 
+- `Started.` is now sent before the task goes to the extension, so a quick refusal (for example an unknown model)
+  no longer shows up above it.
 - A download that another extension (for example Claude in Chrome) made Chrome save straight into `~/Downloads`
   is now moved into `~/Downloads/clickwhisper`, and you are asked about a copy as usual. Nothing is overwritten:
   a second file with the same name gets ` (1)`. A file anywhere else is refused, and the bot says so.

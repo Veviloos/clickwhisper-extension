@@ -335,9 +335,11 @@ export class Bridge {
     const { limits, model, allowlist } = this.config;
     this.task = { id, text, startedAt: Date.now(), files: [] };
     if (limits.maxMinutes) this.task.timer = setTimeout(() => this.stopTask(`Hit the ${limits.maxMinutes}-minute limit, so I stopped it.`), limits.maxMinutes * 60_000);
+    // "Started." goes out first, so a quick refusal from the extension cannot arrive before it.
+    await this.send('Started.');
+    if (this.task?.id !== id) return; // stopped while that message was being sent
     this.extSend({ type: 'task', id, text, model, limits: { ...limits }, allowlist: [...allowlist] });
     this.log('task start', id);
-    return this.send('Started.');
   }
 
   async stopTask(reason) {
