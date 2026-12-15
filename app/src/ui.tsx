@@ -1,3 +1,4 @@
+import { getLang, t } from './i18n';
 import type { Attachment } from './types';
 
 export const I = {
@@ -24,14 +25,14 @@ export const Icon = ({ d, size = 16 }: { d: string; size?: number }) => (
   </svg>
 );
 
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-export function ago(t: number) {
-  const s = (Date.now() - t) / 1000;
-  if (s < 60) return 'just now';
+export function ago(at: number) {
+  const rtf = new Intl.RelativeTimeFormat(getLang(), { numeric: 'auto' });
+  const s = (Date.now() - at) / 1000;
+  if (s < 60) return t('just now');
   if (s < 3600) return rtf.format(-Math.round(s / 60), 'minute');
   if (s < 86400) return rtf.format(-Math.round(s / 3600), 'hour');
   if (s < 30 * 86400) return rtf.format(-Math.round(s / 86400), 'day');
-  return new Date(t).toLocaleDateString();
+  return new Date(at).toLocaleDateString(getLang());
 }
 
 /** Electron prefixes errors thrown in the main process; people only need the message. */
@@ -41,7 +42,7 @@ export function AttachmentChip({ a, onRemove }: { a: Attachment | { name: string
   return (
     <span className={'att' + (a.kind === 'image' ? ' img' : '')} title={a.name}>
       {a.kind === 'image' ? <img src={`data:${a.mime};base64,${a.data}`} alt={a.name} /> : <><Icon d={I.file} size={14} /><span className="att-name">{a.name}</span></>}
-      {onRemove && <button className="att-x" onClick={onRemove} aria-label={`Remove ${a.name}`}><Icon d={I.x} size={12} /></button>}
+      {onRemove && <button className="att-x" onClick={onRemove} aria-label={t('Remove {name}', { name: a.name })}><Icon d={I.x} size={12} /></button>}
     </span>
   );
 }

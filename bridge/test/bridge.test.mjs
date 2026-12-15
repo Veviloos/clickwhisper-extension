@@ -541,3 +541,76 @@ test('"Started." is sent before the task reaches the extension, so a quick refus
   assert.equal(ext.sent[0].type, 'task');
   b.endTask(); // clears the task's 15-minute timer
 });
+
+test('a task from the Mac app: answered in the app only, approval with "always" adds the site to the list', async () => {
+  const { b, ext, texts } = setup();
+  const app = { sent: [], write(l) { this.sent.push(JSON.parse(l)); }, destroy() {} };
+  b.ext = ext;
+  b.app = app;
+  await b.handleAppMessage({ type: 'task', ref: 'r1', text: 'weather' });
+  assert.deepEqual(texts(), [], 'nothing in Telegram');
+  const id = ext.sent.find((m) => m.type === 'task').id;
+  await b.handleExtMessage({ type: 'step', id, text: 'Opening the search' });
+  await b.handleExtMessage({ type: 'approval_request', requestId: 'q1', id, kind: 'site', url: 'https://w.example.org/x', detail: '' });
+  const ask = app.sent.find((m) => m.type === 'ask');
+  assert.equal(ask.ref, 'r1');
+  assert.equal(ask.host, 'w.example.org');
+  await b.handleAppMessage({ type: 'approval', tok: ask.tok, approved: true, always: true });
+  assert.ok(b.config.allowlist.includes('w.example.org'));
+  assert.deepEqual(ext.sent.find((m) => m.type === 'config')?.allowlist, b.config.allowlist);
+  assert.deepEqual(ext.sent.find((m) => m.type === 'approval'), { type: 'approval', requestId: 'q1', approved: true });
+  await b.handleExtMessage({ type: 'cost', id, usd: 0.01, inputTokens: 1, outputTokens: 2 });
+  await b.handleExtMessage({ type: 'result', id, ok: true, text: 'It is **sunny**.' });
+  assert.deepEqual(app.sent.map((m) => m.type), ['step', 'ask', 'answered', 'result']);
+  const res = app.sent.at(-1);
+  assert.equal(res.text, 'It is sunny.');
+  assert.equal(res.ok, true);
+  assert.match(res.cost, /0\.0100/);
+  assert.deepEqual(texts(), [], 'still nothing in Telegram');
+  assert.equal(b.task, null);
+});
+
+test('app tasks: refused without Chrome or while busy, bad messages ignored, closing the app stops its task', async () => {
+  const { b, ext, texts } = setup();
+  const app = { sent: [], write(l) { this.sent.push(JSON.parse(l)); }, destroy() {} };
+  b.app = app;
+  await b.handleAppMessage({ type: 'task', ref: 'a', text: 'x' });
+  assert.deepEqual(app.sent.at(-1), { type: 'result', ref: 'a', ok: false, text: 'Chrome or the extension is not connected.' });
+  await b.handleAppMessage({ type: 'task', text: 'no ref' });
+  await b.handleAppMessage({ type: 'approval', tok: 'nope', approved: true });
+  b.ext = ext;
+  await b.handleUpdate(msg(OWNER, 'telegram task'));
+  await b.handleAppMessage({ type: 'task', ref: 'b', text: 'x' });
+  assert.equal(app.sent.at(-1).text, 'Another task is already running in Chrome.');
+  b.endTask();
+  await b.handleAppMessage({ type: 'task', ref: 'c', text: 'x' });
+  const id = ext.sent.filter((m) => m.type === 'task').at(-1).id;
+  // the Telegram owner can still stop it
+  await b.handleUpdate(msg(OWNER, '/stop'));
+  assert.equal(texts().at(-1), '⏹ Stopped the task that was started in the app.');
+  assert.deepEqual(ext.sent.at(-1), { type: 'stop', id });
+  assert.equal(app.sent.at(-1).ok, false);
+  assert.equal(b.task, null);
+});
+
+test('app socket: 0600, hello says whether Chrome is connected, the task stops when the app closes', async () => {
+  const { b, p, ext } = setup();
+  b.ext = ext;
+  await b.listenApp();
+  assert.equal(fs.statSync(p.appSock).mode & 0o777, 0o600);
+  const c = net.connect(p.appSock);
+  const got = [];
+  c.setEncoding('utf8');
+  c.on('data', (d) => d.split('\n').filter(Boolean).forEach((l) => got.push(JSON.parse(l))));
+  await new Promise((r) => c.on('connect', r));
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(got[0], { type: 'hello', ext: true });
+  c.write(JSON.stringify({ type: 'task', ref: 'z', text: 'hi' }) + '\n');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(b.task?.ref, 'z');
+  c.destroy();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(b.task, null);
+  assert.equal(ext.sent.at(-1).type, 'stop');
+  b.appServer.close();
+});

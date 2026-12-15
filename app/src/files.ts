@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from './i18n';
 import type { Attachment } from './types';
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -8,8 +9,8 @@ const MAX_TEXT = 1024 * 1024;
 /** Reads a dropped or picked file: images as base64, anything else must be readable text. */
 export async function readAttachment(file: File, imagesAllowed = true): Promise<Attachment> {
   if (IMAGE_TYPES.includes(file.type)) {
-    if (!imagesAllowed) throw new Error(`${file.name}: only text files can be added here.`);
-    if (file.size > MAX_IMAGE) throw new Error(`${file.name} is larger than 5 MB.`);
+    if (!imagesAllowed) throw new Error(t('{name}: only text files can be added here.', { name: file.name }));
+    if (file.size > MAX_IMAGE) throw new Error(t('{name} is larger than 5 MB.', { name: file.name }));
     const url = await new Promise<string>((res, rej) => {
       const r = new FileReader();
       r.onload = () => res(String(r.result));
@@ -18,9 +19,9 @@ export async function readAttachment(file: File, imagesAllowed = true): Promise<
     });
     return { name: file.name, kind: 'image', mime: file.type, data: url.slice(url.indexOf(',') + 1) };
   }
-  if (file.size > MAX_TEXT) throw new Error(`${file.name} is larger than 1 MB.`);
+  if (file.size > MAX_TEXT) throw new Error(t('{name} is larger than 1 MB.', { name: file.name }));
   const text = await file.text();
-  if (text.includes('\u0000')) throw new Error(`${file.name} isn’t an image or a text file.`);
+  if (text.includes('\u0000')) throw new Error(t('{name} isn’t an image or a text file.', { name: file.name }));
   return { name: file.name, kind: 'text', mime: file.type || 'text/plain', data: text };
 }
 

@@ -2,15 +2,17 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { readAll, useFileDrop } from './files';
 import { groupChats, titleFrom } from './history';
 import Markdown from './Markdown';
+import { applyTool, segments } from './tools';
 import { ProjectPage, ProjectsList, systemFor } from './Projects';
 import { modelKey, SettingsModal, type Tab } from './Settings';
-import type { Attachment, Chat, Model, Msg, Project, Provider, Settings } from './types';
+import type { Attachment, Chat, Model, Msg, Project, Provider, Settings, ToolRun } from './types';
 import { ago, AttachmentChip, Icon, I, Mark } from './ui';
+import { count, setLang, t } from './i18n';
 import wordmarkDark from './brand/wordmark-dark.svg';
 import wordmarkLight from './brand/wordmark-light.svg';
 
 const DEMO: Model = { provider: 'demo', id: 'sample', name: 'Sample replies' };
-const DEFAULTS: Settings = { name: 'You', theme: 'system', defaultModel: 'demo:sample' };
+const DEFAULTS: Settings = { name: 'You', theme: 'system', defaultModel: 'demo:sample', language: 'en' };
 const SUGGESTIONS = [
   ['Write', 'Help me write a friendly note to a new neighbour'],
   ['Learn', 'Explain how vaccines train the immune system, simply'],
@@ -80,7 +82,7 @@ export default function App() {
     setChats((cs) => cs.map((c) => c.id !== s.chatId ? c : {
       ...c, updatedAt: Date.now(),
       messages: c.messages.map((m, i) => i < c.messages.length - 1 ? m
-        : { ...m, text: m.text + (ev.text ?? ''), streaming: !ev.done, stopped: ev.stopped || undefined, error: ev.error ?? m.error }),
+        : { ...(ev.tool ? applyTool(m, ev.tool) : m), text: m.text + (ev.text ?? ''), streaming: !ev.done, stopped: ev.stopped || undefined, error: ev.error ?? m.error }),
     }));
     if (ev.done) { streamRef.current = null; setStreaming(null); }
   }), []);
@@ -89,6 +91,7 @@ export default function App() {
   const sysDark = useSystemDark();
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && sysDark);
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
+  setLang(settings.language); // before rendering, so every t() below uses it
 
   /* Models: the real lists of the providers that are set up, or sample replies when none are. */
   const anyProvider = providers.some((p) => p.configured);
@@ -103,7 +106,7 @@ export default function App() {
   const model = pick(inChat ? current.model : draftModel);
   const setModel = (id: string) =>
     inChat ? setChats((cs) => cs.map((c) => (c.id === current.id ? { ...c, model: id } : c))) : setDraftModel(id);
-  const names: Record<string, string> = { demo: 'Without a provider', ...Object.fromEntries(providers.map((p) => [p.id, p.name])) };
+  const names: Record<string, string> = { demo: t('Without a provider'), ...Object.fromEntries(providers.map((p) => [p.id, p.name])) };
   const openSettings = (tab: Tab = 'general') => setSettingsTab(tab);
   const picker: Picker = { value: model, onChange: setModel, models, errors: anyProvider ? modelList?.errors ?? {} : {}, names, onManage: () => openSettings('providers') };
 
@@ -113,14 +116,14 @@ export default function App() {
   const renameChat = (id: string, title: string) => setChats((cs) => cs.map((c) => (c.id === id ? { ...c, title } : c)));
   const deleteChat = (id: string) => {
     const c = chats.find((x) => x.id === id);
-    if (!c || !confirm(`Delete “${c.title}”? This can’t be undone.`)) return;
+    if (!c || !confirm(t('Delete “{name}”? This can’t be undone.', { name: c.title }))) return;
     if (streamRef.current?.chatId === id) stop();
     setChats((cs) => cs.filter((x) => x.id !== id));
     if (currentId === id) setCurrentId(null);
   };
   const newProject = () => {
     const now = Date.now();
-    const p: Project = { id: crypto.randomUUID(), name: 'Untitled project', instructions: '', files: [], createdAt: now, updatedAt: now };
+    const p: Project = { id: crypto.randomUUID(), name: t('Untitled project'), instructions: '', files: [], createdAt: now, updatedAt: now };
     setProjects((ps) => [p, ...ps]);
     openProject(p.id);
   };
@@ -128,7 +131,7 @@ export default function App() {
     setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p)));
   const deleteProject = (id: string) => {
     const p = projects.find((x) => x.id === id);
-    if (!p || !confirm(`Delete the project “${p.name}”? Its chats are kept and move out of the project.`)) return;
+    if (!p || !confirm(t('Delete the project “{name}”? Its chats are kept and move out of the project.', { name: p.name }))) return;
     setProjects((ps) => ps.filter((x) => x.id !== id));
     setChats((cs) => cs.map((c) => (c.projectId === id ? { ...c, projectId: undefined } : c)));
     setView('projects');
@@ -171,33 +174,33 @@ export default function App() {
     <Composer key={key} onSend={(t, a) => send(t, a, inProject)} onStop={stop} streaming={!!streaming} picker={picker} placeholder={placeholder} />
   );
   const toggle = (
-    <button className="icon-btn nodrag" onClick={() => setCollapsed((v) => !v)} title="Toggle sidebar (⌘\)" aria-label="Toggle sidebar">
+    <button className="icon-btn nodrag" onClick={() => setCollapsed((v) => !v)} title={t('Toggle sidebar (⌘\\)')} aria-label={t('Toggle sidebar (⌘\\)')}>
       <Icon d={I.sidebar} size={18} />
     </button>
   );
   const chatProject = current?.projectId ? projects.find((p) => p.id === current.projectId) : undefined;
-  const title = { history: 'Chats', projects: 'Projects', project: project?.name ?? '', chat: current?.title ?? '' }[view];
+  const title = { history: t('Chats'), projects: t('Projects'), project: project?.name ?? '', chat: current?.title ?? '' }[view];
 
   let body;
   if (view === 'history') body = <History chats={chats} names={names} models={models} onOpen={openChat} onNew={newChat} onDelete={deleteChat} />;
   else if (view === 'projects') body = <ProjectsList projects={projects} chats={chats} onOpen={openProject} onNew={newProject} />;
   else if (view === 'project' && project) {
     body = (
-      <ProjectPage project={project} chats={chats} composer={composer('p' + project.id, `Start a chat in ${project.name}…`, project.id)}
+      <ProjectPage project={project} chats={chats} composer={composer('p' + project.id, t('Start a chat in {name}…', { name: project.name }), project.id)}
         onChange={(patch) => updateProject(project.id, patch)} onDelete={() => deleteProject(project.id)} onOpenChat={openChat} />
     );
-  } else if (current) body = <Thread chat={current} composer={composer(current.id, 'Reply…')} />;
+  } else if (current) body = <Thread chat={current} composer={composer(current.id, t('Reply…'))} />;
   else {
     body = (
       <div className="welcome">
-        <h1><Mark size={34} className="dot" />{greeting()}, {settings.name}</h1>
-        {composer('new', 'How can I help you today?')}
+        <h1><Mark size={34} className="dot" />{t(greeting())}, {settings.name === 'You' ? t('You') : settings.name}</h1>
+        {composer('new', t('How can I help you today?'))}
         <div className="chips">
           {SUGGESTIONS.map(([label, prompt]) => (
-            <button key={label} className="chip" onClick={() => send(prompt, [])} disabled={!!streaming}>{label}</button>
+            <button key={label} className="chip" onClick={() => send(t(prompt), [])} disabled={!!streaming}>{t(label)}</button>
           ))}
         </div>
-        {!anyProvider && <p className="note">Sample replies are on. Add a provider in <button className="link" onClick={() => openSettings('providers')}>Settings</button> for real answers.</p>}
+        {!anyProvider && <p className="note">{t('Sample replies are on. Add a provider in')} <button className="link" onClick={() => openSettings('providers')}>{t('Settings')}</button> {t('for real answers.')}</p>}
       </div>
     );
   }
@@ -205,13 +208,13 @@ export default function App() {
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '')}>
       {!collapsed && (
-        <Sidebar chats={chats} currentId={view === 'chat' ? currentId : null} view={view} name={settings.name}
+        <Sidebar chats={chats} currentId={view === 'chat' ? currentId : null} view={view} name={settings.name === 'You' ? t('You') : settings.name}
           toggle={toggle} onNew={newChat} onOpen={openChat} onHistory={() => setView('history')} onProjects={() => setView('projects')}
           onRename={renameChat} onDelete={deleteChat} onSettings={() => openSettings()} />
       )}
       <main className="main">
         <header className="topbar drag">
-          {collapsed && <div className="topbar-left">{toggle}<button className="icon-btn nodrag" onClick={newChat} title="New chat" aria-label="New chat"><Icon d={I.plus} size={18} /></button></div>}
+          {collapsed && <div className="topbar-left">{toggle}<button className="icon-btn nodrag" onClick={newChat} title={t('New chat')} aria-label={t('New chat')}><Icon d={I.plus} size={18} /></button></div>}
           {view === 'chat' && chatProject && (
             <><button className="crumb nodrag" onClick={() => openProject(chatProject.id)}><Icon d={I.folder} size={14} />{chatProject.name}</button><span className="crumb-sep">/</span></>
           )}
@@ -252,23 +255,23 @@ function Sidebar(p: {
         <img className="wm-dark" src={wordmarkDark} alt="Clickwhisper" />
         <img className="wm-light" src={wordmarkLight} alt="Clickwhisper" />
       </div>
-      <button className="side-item new" onClick={p.onNew}><span className="plus"><Icon d={I.plus} size={14} /></span>New chat</button>
-      <button className={'side-item' + (p.view === 'history' ? ' active' : '')} onClick={p.onHistory}><Icon d={I.chats} />Chats</button>
-      <button className={'side-item' + (p.view === 'projects' || p.view === 'project' ? ' active' : '')} onClick={p.onProjects}><Icon d={I.folder} />Projects</button>
-      <label className="side-search"><Icon d={I.search} size={14} /><input placeholder="Search chats" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      <button className="side-item new" onClick={p.onNew}><span className="plus"><Icon d={I.plus} size={14} /></span>{t('New chat')}</button>
+      <button className={'side-item' + (p.view === 'history' ? ' active' : '')} onClick={p.onHistory}><Icon d={I.chats} />{t('Chats')}</button>
+      <button className={'side-item' + (p.view === 'projects' || p.view === 'project' ? ' active' : '')} onClick={p.onProjects}><Icon d={I.folder} />{t('Projects')}</button>
+      <label className="side-search"><Icon d={I.search} size={14} /><input placeholder={t('Search chats')} value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="side-list">
         {groups.map((g) => (
           <div key={g.label}>
-            <div className="group-label">{g.label}</div>
+            <div className="group-label">{t(g.label)}</div>
             {g.items.map((c) => (
               <ChatRow key={c.id} chat={c} active={c.id === p.currentId} onOpen={() => p.onOpen(c.id)}
                 onRename={(t) => p.onRename(c.id, t)} onDelete={() => p.onDelete(c.id)} />
             ))}
           </div>
         ))}
-        {!groups.length && <div className="side-empty">{q ? 'No matching chats' : 'Your chats will show up here'}</div>}
+        {!groups.length && <div className="side-empty">{t(q ? 'No matching chats' : 'Your chats will show up here')}</div>}
       </div>
-      <button className="side-foot" onClick={p.onSettings} title="Settings (⌘,)">
+      <button className="side-foot" onClick={p.onSettings} title={t('Settings') + ' (⌘,)'}>
         <span className="avatar">{(p.name.trim()[0] ?? 'Y').toUpperCase()}</span>
         <span className="uname">{p.name}</span>
         <Icon d={I.sliders} />
@@ -295,8 +298,8 @@ function ChatRow({ chat, active, onOpen, onRename, onDelete }: { chat: Chat; act
     <div className={'row' + (active ? ' active' : '')} onClick={onOpen} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
       <span className="row-title">{chat.title}</span>
       <span className="row-actions">
-        <button title="Rename" aria-label="Rename" onClick={(e) => { e.stopPropagation(); setVal(chat.title); setEditing(true); }}><Icon d={I.pencil} size={14} /></button>
-        <button title="Delete" aria-label="Delete" onClick={(e) => { e.stopPropagation(); onDelete(); }}><Icon d={I.trash} size={14} /></button>
+        <button title={t('Rename')} aria-label={t('Rename')} onClick={(e) => { e.stopPropagation(); setVal(chat.title); setEditing(true); }}><Icon d={I.pencil} size={14} /></button>
+        <button title={t('Delete')} aria-label={t('Delete')} onClick={(e) => { e.stopPropagation(); onDelete(); }}><Icon d={I.trash} size={14} /></button>
       </span>
     </div>
   );
@@ -305,7 +308,7 @@ function ChatRow({ chat, active, onOpen, onRename, onDelete }: { chat: Chat; act
 function ModelPicker({ value, onChange, models, errors, names, onManage }: Picker) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
-  const label = models.find((m) => modelKey(m) === value)?.name ?? (value.slice(value.indexOf(':') + 1) || 'Choose a model');
+  const label = models.find((m) => modelKey(m) === value)?.name ?? (value.slice(value.indexOf(':') + 1) || t('Choose a model'));
   const needle = q.trim().toLowerCase();
   const shown = models.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(needle));
   const groups = [...new Set(shown.map((m) => m.provider))];
@@ -319,7 +322,7 @@ function ModelPicker({ value, onChange, models, errors, names, onManage }: Picke
         <>
           <div className="backdrop" onClick={close} />
           <div className="menu">
-            {models.length > 8 && <input className="menu-search" autoFocus placeholder="Search models" value={q} onChange={(e) => setQ(e.target.value)} />}
+            {models.length > 8 && <input className="menu-search" autoFocus placeholder={t('Search models')} value={q} onChange={(e) => setQ(e.target.value)} />}
             <div className="menu-scroll" role="listbox">
               {groups.map((g) => (
                 <div key={g}>
@@ -332,10 +335,10 @@ function ModelPicker({ value, onChange, models, errors, names, onManage }: Picke
                   ))}
                 </div>
               ))}
-              {!shown.length && <div className="menu-empty">{models.length ? 'No matching models' : 'Loading models…'}</div>}
+              {!shown.length && <div className="menu-empty">{t(models.length ? 'No matching models' : 'Loading models…')}</div>}
               {Object.entries(errors).map(([p, e]) => <div key={p} className="menu-error">{names[p] ?? p}: {e}</div>)}
             </div>
-            <button className="menu-foot" onClick={() => { close(); onManage(); }}>Manage providers…</button>
+            <button className="menu-foot" onClick={() => { close(); onManage(); }}>{t('Manage providers…')}</button>
           </div>
         </>
       )}
@@ -363,22 +366,22 @@ function Composer({ onSend, onStop, streaming, picker, placeholder }: { onSend(t
   const submit = () => { if (!ready) return; onSend(text.trim(), atts); setText(''); setAtts([]); setProblem(''); };
   return (
     <div className={'composer' + (dragging ? ' dragging' : '')}>
-      {dragging && <div className="drop-hint">Drop images or text files to attach</div>}
+      {dragging && <div className="drop-hint">{t('Drop images or text files to attach')}</div>}
       {atts.length > 0 && <div className="atts">{atts.map((a, i) => <AttachmentChip key={i} a={a} onRemove={() => setAtts((x) => x.filter((_, j) => j !== i))} />)}</div>}
-      <textarea ref={ref} rows={1} value={text} autoFocus placeholder={placeholder} aria-label="Message"
+      <textarea ref={ref} rows={1} value={text} autoFocus placeholder={placeholder} aria-label={t('Message')}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); add(e.clipboardData.files); } }}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
       {problem && <div className="problem">{problem}</div>}
       <div className="composer-bar">
         <div className="bar-left">
-          <button className="icon-btn" title="Attach images or text files" aria-label="Attach files" onClick={() => fileInput.current?.click()}><Icon d={I.clip} size={18} /></button>
+          <button className="icon-btn" title={t('Attach images or text files')} aria-label={t('Attach images or text files')} onClick={() => fileInput.current?.click()}><Icon d={I.clip} size={18} /></button>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = ''; }} />
           <ModelPicker {...picker} />
         </div>
         {streaming
-          ? <button className="send stop" onClick={onStop} aria-label="Stop" title="Stop (Esc)"><span className="stop-square" /></button>
-          : <button className="send" disabled={!ready} onClick={submit} aria-label="Send"><Icon d={I.arrowUp} size={18} /></button>}
+          ? <button className="send stop" onClick={onStop} aria-label={t('Stop')} title={t('Stop (Esc)')}><span className="stop-square" /></button>
+          : <button className="send" disabled={!ready} onClick={submit} aria-label={t('Send')}><Icon d={I.arrowUp} size={18} /></button>}
       </div>
     </div>
   );
@@ -398,7 +401,7 @@ function Thread({ chat, composer }: { chat: Chat; composer: React.ReactNode }) {
       </div>
       <div className="composer-wrap">
         {composer}
-        <div className="hint">Clickwhisper can make mistakes. Double-check important answers.</div>
+        <div className="hint">{t('Clickwhisper can make mistakes. Double-check important answers.')}</div>
       </div>
     </>
   );
@@ -419,13 +422,15 @@ function Message({ m }: { m: Msg }) {
     <div className="msg assistant">
       <Mark size={22} className={'mark' + (m.streaming ? ' pulse' : '')} />
       <div className="body">
-        {m.streaming && !m.text && <div className="typing"><i /><i /><i /></div>}
-        {m.text && !legacyError && <Markdown text={m.text + (m.streaming ? ' ▍' : '')} />}
+        {m.streaming && !m.text && !m.tools?.length && <div className="typing"><i /><i /><i /></div>}
+        {!legacyError && segments(m).map((seg, i, all) => typeof seg === 'string'
+          ? <Markdown key={i} text={seg + (m.streaming && i === all.length - 1 ? ' ▍' : '')} />
+          : <ChromeBlock key={seg.id} t={seg} live={!!m.streaming} />)}
         {(legacyError || typeof m.error === 'string') && <div className="problem">{legacyError ? m.text : m.error}</div>}
-        {m.stopped && <div className="muted small">Stopped</div>}
+        {m.stopped && <div className="muted small">{t('Stopped')}</div>}
         {!m.streaming && m.text && (
           <div className="msg-actions">
-            <button className="icon-btn small" title="Copy" aria-label="Copy"
+            <button className="icon-btn small" title={t('Copy')} aria-label={t('Copy')}
               onClick={() => navigator.clipboard.writeText(m.text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); })}>
               <Icon d={copied ? I.check : I.copy} size={14} />
             </button>
@@ -433,6 +438,44 @@ function Message({ m }: { m: Msg }) {
         )}
       </div>
     </div>
+  );
+}
+
+function ChromeBlock({ t: r, live }: { t: ToolRun; live: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [sent, setSent] = useState('');
+  const running = live && !r.done;
+  const last = r.steps[r.steps.length - 1];
+  const answer = (approved: boolean, always = false) => { if (!r.ask) return; setSent(r.ask.tok); window.api.approve(r.ask.tok, approved, always); };
+  return (
+    <>
+      <div className={'tool' + (r.done && !r.done.ok ? ' failed' : '')}>
+        <button className="tool-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <span className={'tool-dot' + (running ? ' pulse' : '')} />
+          <b>{t('Use Chrome')}</b>
+          <span className="muted">· {count(r.steps.length, '1 step', '{n} steps')}{r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
+          <Icon d={I.chevron} size={14} />
+        </button>
+        {open ? (
+          <div className="tool-body">
+            <div className="tool-task">{r.task}</div>
+            <ol>{r.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+            {r.done && <div className="tool-result">{r.done.text}</div>}
+          </div>
+        ) : running && last ? <div className="tool-last">{last}</div> : null}
+      </div>
+      {live && r.ask && (
+        <div className="ask" role="group" aria-label={t('Permission')}>
+          <b>{r.ask.host ? t('Allow Clickwhisper on {name}?', { name: r.ask.host }) : t('Allow this step?')}</b>
+          <p>{r.ask.text}</p>
+          <div className="ask-btns">
+            <button className="btn primary" disabled={sent === r.ask.tok} onClick={() => answer(true)}>{t('Allow')}</button>
+            {r.ask.host && <button className="btn" disabled={sent === r.ask.tok} onClick={() => answer(true, true)}>{t('Always for this site')}</button>}
+            <button className="btn" disabled={sent === r.ask.tok} onClick={() => answer(false)}>{t('Deny')}</button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -447,18 +490,18 @@ function History({ chats, names, models, onOpen, onNew, onDelete }: { chats: Cha
     <div className="scroll">
       <div className="history">
         <div className="history-head">
-          <h1>Your chats</h1>
-          <button className="btn primary" onClick={onNew}><Icon d={I.plus} size={14} />New chat</button>
+          <h1>{t('Your chats')}</h1>
+          <button className="btn primary" onClick={onNew}><Icon d={I.plus} size={14} />{t('New chat')}</button>
         </div>
-        <label className="search-big"><Icon d={I.search} /><input autoFocus placeholder="Search your chats…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        <div className="count">{list.length} {list.length === 1 ? 'chat' : 'chats'}{needle && ` matching “${q.trim()}”`}</div>
+        <label className="search-big"><Icon d={I.search} /><input autoFocus placeholder={t('Search your chats…')} value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        <div className="count">{count(list.length, '1 chat', '{n} chats')}{needle && t(' matching “{name}”', { name: q.trim() })}</div>
         {list.map((c) => (
           <div key={c.id} className="history-row" role="button" tabIndex={0} onClick={() => onOpen(c.id)} onKeyDown={(e) => e.key === 'Enter' && onOpen(c.id)}>
             <div>
               <div className="h-title">{c.title}</div>
-              <div className="h-sub">{c.model.startsWith('demo:') ? names.demo : modelName(c.model)} · Last message {ago(c.updatedAt)}</div>
+              <div className="h-sub">{c.model.startsWith('demo:') ? names.demo : modelName(c.model)} · {t('Last message {name}', { name: ago(c.updatedAt) })}</div>
             </div>
-            <button className="icon-btn" title="Delete" aria-label="Delete" onClick={(e) => { e.stopPropagation(); onDelete(c.id); }}><Icon d={I.trash} /></button>
+            <button className="icon-btn" title={t('Delete')} aria-label={t('Delete')} onClick={(e) => { e.stopPropagation(); onDelete(c.id); }}><Icon d={I.trash} /></button>
           </div>
         ))}
       </div>

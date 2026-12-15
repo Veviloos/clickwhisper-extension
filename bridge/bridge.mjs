@@ -18,6 +18,27 @@ const LOG_MAX = 5 * 1024 * 1024;
 const MAX_DOC = 50 * 1024 * 1024; // Bot API sendDocument limit
 const MAX_PHOTO = 10 * 1024 * 1024; // Bot API sendPhoto limit
 const MAX_LINE = 64 * 1024 * 1024; // Chrome extension->host limit
+const MAX_APP_LINE = 64 * 1024; // the app sends only short commands
+
+/** Reads NDJSON from a socket; drops the connection if a line grows past max. */
+function readLines(s, max, onMsg, log) {
+  let buf = '';
+  s.setEncoding('utf8');
+  s.on('data', (chunk) => {
+    buf += chunk;
+    if (buf.length > max) { log('line too long, dropping connection'); return s.destroy(); }
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 1);
+      if (!line.trim()) continue;
+      let msg;
+      try { msg = JSON.parse(line); } catch { log('bad JSON'); continue; }
+      Promise.resolve(onMsg(msg)).catch((e) => log('handler error: ' + e));
+    }
+  });
+  s.on('error', (e) => log('socket error: ' + e));
+}
 // "default" = the model chosen in the extension's Settings; haiku/sonnet/opus = an Anthropic family; else a model's exact name.
 export const MODEL_RE = /^[\w.:/@+-]{1,100}$/;
 // No limit unless the owner sets one in config.json: each owner decides what their agent may spend.
@@ -55,6 +76,7 @@ export function getPaths(
     secrets: path.join(base, 'secrets.env'),
     run: path.join(base, 'run'),
     sock: path.join(base, 'run', 'bridge.sock'),
+    appSock: path.join(base, 'run', 'app.sock'),
     log: path.join(base, 'logs', 'bridge.log'),
     downloads,
   };
@@ -239,6 +261,8 @@ export class Bridge {
     Object.assign(this, { config, api, paths, log, persist });
     this.owner = config.owner_id;
     this.ext = null;
+    /** The Mac app's connection, if it is open: tasks from it are answered there, not in Telegram. */
+    this.app = null;
     this.task = null;
     this.approvals = new Map();
     /** Files saved on the Mac, waiting for the owner's answer to "send a copy here?". */
@@ -253,6 +277,15 @@ export class Bridge {
     try { return await this.api('sendMessage', { chat_id: this.owner, text: cut(text, 4000), ...extra }); }
     catch (e) { this.log('sendMessage failed:', e); }
   }
+
+  appSend(msg) {
+    if (!this.app) return false;
+    this.app.write(JSON.stringify(msg) + '\n');
+    return true;
+  }
+
+  /** Whether the running task came from the Mac app. */
+  get fromApp() { return this.task?.origin === 'app'; }
 
   extSend(msg) {
     if (!this.ext) return false;
@@ -294,6 +327,7 @@ export class Bridge {
       case '/help': return this.send(HELP);
       case '/stop':
         if (!this.task) return this.send('No task is running.');
+        if (this.fromApp) await this.send('⏹ Stopped the task that was started in the app.');
         return this.stopTask('Stopped (/stop).');
       case '/status': {
         const ext = this.ext ? 'connected' : 'NOT connected';
@@ -328,15 +362,18 @@ export class Bridge {
     }
   }
 
-  async startTask(text) {
-    if (this.task) return this.send('A task is already running. /status to check it, /stop to stop it.');
-    if (!this.ext) return this.send('Chrome or the extension is not connected.');
+  /** ref: the app's own id for a task from the Mac app; none for a task from Telegram. */
+  async startTask(text, ref) {
+    const app = ref !== undefined;
+    const refuse = (msg) => (app ? this.appSend({ type: 'result', ref, ok: false, text: msg }) : this.send(msg));
+    if (this.task) return refuse(app ? 'Another task is already running in Chrome.' : 'A task is already running. /status to check it, /stop to stop it.');
+    if (!this.ext) return refuse('Chrome or the extension is not connected.');
     const id = crypto.randomUUID();
     const { limits, model, allowlist } = this.config;
-    this.task = { id, text, startedAt: Date.now(), files: [] };
+    this.task = { id, text, startedAt: Date.now(), files: [], origin: app ? 'app' : 'telegram', ref };
     if (limits.maxMinutes) this.task.timer = setTimeout(() => this.stopTask(`Hit the ${limits.maxMinutes}-minute limit, so I stopped it.`), limits.maxMinutes * 60_000);
     // "Started." goes out first, so a quick refusal from the extension cannot arrive before it.
-    await this.send('Started.');
+    if (!app) await this.send('Started.');
     if (this.task?.id !== id) return; // stopped while that message was being sent
     this.extSend({ type: 'task', id, text, model, limits: { ...limits }, allowlist: [...allowlist] });
     this.log('task start', id);
@@ -346,7 +383,9 @@ export class Bridge {
     if (!this.task) return;
     this.extSend({ type: 'stop', id: this.task.id });
     this.log('task stop', this.task.id, reason);
+    const { origin, ref } = this.task;
     this.endTask();
+    if (origin === 'app') return this.appSend({ type: 'result', ref, ok: false, text: reason });
     return this.send(`⏹ ${reason}`);
   }
 
@@ -358,13 +397,21 @@ export class Bridge {
     this.task = null;
   }
 
-  async resolveApproval(tok, approved, timedOut) {
+  /** always: the owner also allowed the site for good (the app's "Always for this site"); it goes on the allowlist. */
+  async resolveApproval(tok, approved, timedOut, always = false) {
     const a = this.approvals.get(tok);
     if (!a) return;
     this.approvals.delete(tok);
     clearTimeout(a.timer);
+    if (approved && always && a.host && HOST_RE.test(a.host) && !this.config.allowlist.includes(a.host)) {
+      this.config.allowlist.push(a.host);
+      this.persist(this.config);
+      this.extSend({ type: 'config', allowlist: this.config.allowlist });
+      this.log('allowlist add', a.host);
+    }
     this.extSend({ type: 'approval', requestId: a.requestId, approved });
     this.log('approval', a.requestId, approved, timedOut ? 'timeout' : 'owner');
+    if (a.ref !== undefined) return this.appSend({ type: 'answered', ref: a.ref, tok, approved, timedOut: !!timedOut });
     if (a.messageId) {
       try { await this.api('editMessageReplyMarkup', { chat_id: this.owner, message_id: a.messageId, reply_markup: { inline_keyboard: [] } }); } catch (e) { this.log(e); }
     }
@@ -379,8 +426,15 @@ export class Bridge {
       case 'hello': return this.log('extension hello', cut(m.version, 40));
       case 'started': return this.log('extension started', cut(m.id, 60));
       case 'pong': return;
-      case 'step': if (current) this.queueStep(cut(m.text, 300)); return;
-      case 'screenshot': return (this.photo = this.sendScreenshot(m));
+      case 'step':
+        if (current && this.fromApp) return this.appSend({ type: 'step', ref: this.task.ref, text: cut(m.text, 300) });
+        if (current) this.queueStep(cut(m.text, 300));
+        return;
+      case 'screenshot':
+        if (current && this.fromApp && typeof m.jpegBase64 === 'string' && m.jpegBase64.length <= MAX_PHOTO * 1.4) {
+          return this.appSend({ type: 'screenshot', ref: this.task.ref, jpegBase64: m.jpegBase64 });
+        }
+        return (this.photo = this.sendScreenshot(m));
       case 'file': return this.offerCopy(m);
       case 'cost': {
         // The extension sends cost after every model reply (running total): keep the latest and show it
@@ -395,8 +449,13 @@ export class Bridge {
         if (!current) return this.log('result for unknown/old task', cut(m.id, 60));
         await this.flushStep();
         this.log('task end', m.id, m.ok === true);
-        const { costLine, files } = this.task;
+        const { costLine, files, origin, ref } = this.task;
         this.endTask();
+        if (origin === 'app') {
+          this.appSend({ type: 'result', ref, ok: m.ok === true, text: cut(plain(m.text), 3800), cost: costLine ?? null });
+          for (const f of files) await this.reportFileToApp(f, ref);
+          return;
+        }
         await this.send(`${m.ok === true ? '✅' : '❌'} ${cut(plain(m.text), 3800)}${costLine ? '\n' + costLine : ''}`);
         // Files saved during the task come last: after the result and its final screenshot.
         await this.photo;
@@ -405,6 +464,7 @@ export class Bridge {
       case 'forbidden': {
         await this.flushStep(); // the step comes first, then why it stopped
         const what = FORBIDDEN[m.kind] ?? 'a step that is yours to do';
+        if (this.fromApp) return this.appSend({ type: 'forbidden', ref: this.task.ref, text: `I won't do this: it's ${what} on ${cut(hostOf(m.url) || m.url, 100)}. That one is yours.` });
         return this.send(`⛔ I won't do this: it's ${what} on ${cut(hostOf(m.url) || m.url, 100)}. That one is yours.`);
       }
       case 'approval_request': return this.askApproval(m);
@@ -412,7 +472,9 @@ export class Bridge {
         return this.send(m.busy
           ? `Extension: working. Step: ${cut(m.step, 300)} · ${Number(m.elapsedSec) || 0}s${m.usd == null ? '' : ` · $${Number(m.usd).toFixed(4)}`}`
           : 'Extension: idle.');
-      case 'error': return this.send(`⚠️ Extension error: ${cut(m.message, 1000)}`);
+      case 'error':
+        if (this.fromApp) return this.appSend({ type: 'error', ref: this.task.ref, text: cut(m.message, 1000) });
+        return this.send(`⚠️ Extension error: ${cut(m.message, 1000)}`);
       default: return this.log('unknown ext type', cut(m.type, 40));
     }
   }
@@ -439,9 +501,13 @@ export class Bridge {
     if (typeof m.requestId !== 'string' && typeof m.requestId !== 'number') return this.log('approval without requestId');
     await this.flushStep(); // the step that asks comes first, then the question
     const tok = crypto.randomBytes(8).toString('hex');
-    const a = { requestId: m.requestId, messageId: null };
+    const a = { requestId: m.requestId, messageId: null, host: hostOf(m.url) };
     a.timer = setTimeout(() => this.resolveApproval(tok, false, true), APPROVAL_MS);
     this.approvals.set(tok, a);
+    if (this.fromApp) {
+      a.ref = this.task.ref;
+      return this.appSend({ type: 'ask', ref: a.ref, tok, kind: cut(m.kind, 40), host: a.host, text: approvalText(m.kind, m.url, m.detail) });
+    }
     const sent = await this.send(
       approvalText(m.kind, m.url, m.detail),
       { reply_markup: { inline_keyboard: [[{ text: '✅ Yes', callback_data: `ap:${tok}:y` }, { text: '❌ No', callback_data: `ap:${tok}:n` }]] } },
@@ -464,13 +530,35 @@ export class Bridge {
   async offerCopy(m) {
     // shortcut: a file held for a task that never sends its result (extension gone) is not offered; it stays on the Mac.
     if (this.task && m.id === this.task.id) return void this.task.files.push(m);
+    const f = await this.checkFile(m);
+    if (f.err) return this.send(f.err);
+    const { name, where } = f;
+    const tok = crypto.randomBytes(8).toString('hex');
+    const c = { name, messageId: null };
+    c.timer = setTimeout(() => this.resolveCopy(tok, false, true), APPROVAL_MS);
+    this.copies.set(tok, c);
+    const sent = await this.send(`📥 Saved on the Mac: ${where}
+Send a copy here?`, {
+      reply_markup: { inline_keyboard: [[{ text: '✅ Yes', callback_data: `cp:${tok}:y` }, { text: '❌ No', callback_data: `cp:${tok}:n` }]] },
+    });
+    if (sent) c.messageId = sent.message_id;
+  }
+
+  /** A file saved by a task from the app: it stays on the Mac and the app is told where (no copy to Telegram). */
+  async reportFileToApp(m, ref) {
+    const f = await this.checkFile(m);
+    this.appSend(f.err ? { type: 'error', ref, text: f.err } : { type: 'file', ref, name: f.name, where: f.where });
+  }
+
+  /** Moves a saved file into downloads if needed and checks it: {name, where} or {err} (a line to show). */
+  async checkFile(m) {
     let name = m.name;
     if (typeof m.path === 'string') {
       const mv = await moveIntoDownloads(this.paths, m.name, m.path);
       const shown = cut(path.basename(m.path), 100);
       if (mv.err) {
         this.log('file not moved:', JSON.stringify(shown), mv.err);
-        return this.send(`⛔ I won't offer the file ${shown} (${mv.err}).`);
+        return { err: `⛔ I won't offer the file ${shown} (${mv.err}).` };
       }
       if (mv.moved) this.log('file moved into downloads:', JSON.stringify(mv.name));
       name = mv.name;
@@ -478,18 +566,9 @@ export class Bridge {
     const r = await readDownload(this.paths, name);
     if (r.err) {
       this.log('file rejected:', JSON.stringify(cut(m.name, 300)), r.err);
-      return this.send(`⛔ I won't offer the file (${r.err}).`);
+      return { err: `⛔ I won't offer the file (${r.err}).` };
     }
-    const tok = crypto.randomBytes(8).toString('hex');
-    const c = { name: r.name, messageId: null };
-    c.timer = setTimeout(() => this.resolveCopy(tok, false, true), APPROVAL_MS);
-    this.copies.set(tok, c);
-    const where = path.join(this.paths.downloads, r.name).replace(os.homedir(), '~');
-    const sent = await this.send(`📥 Saved on the Mac: ${where}
-Send a copy here?`, {
-      reply_markup: { inline_keyboard: [[{ text: '✅ Yes', callback_data: `cp:${tok}:y` }, { text: '❌ No', callback_data: `cp:${tok}:n` }]] },
-    });
-    if (sent) c.messageId = sent.message_id;
+    return { name: r.name, where: path.join(this.paths.downloads, r.name).replace(os.homedir(), '~') };
   }
 
   async resolveCopy(tok, yes, timedOut) {
@@ -532,30 +611,65 @@ Send a copy here?`, {
     if (this.ext) { this.log('new extension connection replaces old'); this.ext.destroy(); }
     this.ext = s;
     this.log('extension connected');
+    this.appSend({ type: 'ext', connected: true });
     // First message to the extension: its pong resets the reconnect backoff (native-channel.ts).
     this.extSend({ type: 'ping' });
-    let buf = '';
-    s.setEncoding('utf8');
-    s.on('data', (chunk) => {
-      buf += chunk;
-      if (buf.length > MAX_LINE) { this.log('line too long, dropping connection'); return s.destroy(); }
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i);
-        buf = buf.slice(i + 1);
-        if (!line.trim()) continue;
-        let msg;
-        try { msg = JSON.parse(line); } catch { this.log('bad JSON from extension'); continue; }
-        this.handleExtMessage(msg).catch((e) => this.log('ext handler error:', e));
-      }
-    });
-    s.on('error', (e) => this.log('socket error:', e));
+    readLines(s, MAX_LINE, (msg) => this.handleExtMessage(msg), (e) => this.log('extension:', e));
     s.on('close', () => {
       if (this.ext !== s) return;
       this.ext = null;
       this.log('extension disconnected');
-      if (this.task) { this.endTask(); this.send('⚠️ The extension disconnected, so the task stopped.'); }
+      this.appSend({ type: 'ext', connected: false });
+      if (!this.task) return;
+      const { origin, ref } = this.task;
+      this.endTask();
+      if (origin === 'app') this.appSend({ type: 'result', ref, ok: false, text: 'The extension disconnected, so the task stopped.' });
+      else this.send('⚠️ The extension disconnected, so the task stopped.');
     });
+  }
+
+  // ---- Unix socket for the Mac app (same user only: the socket is 0600 in a 0700 folder) ----
+  async listenApp() {
+    const sock = this.paths.appSock;
+    try { if (fs.lstatSync(sock).isSocket()) fs.unlinkSync(sock); } catch {}
+    this.appServer = net.createServer((s) => this.onAppConnection(s));
+    await new Promise((res, rej) => { this.appServer.once('error', rej); this.appServer.listen(sock, res); });
+    fs.chmodSync(sock, 0o600);
+    this.log('listening for the app');
+  }
+
+  onAppConnection(s) {
+    if (this.app) { this.log('new app connection replaces old'); this.app.destroy(); }
+    this.app = s;
+    this.log('app connected');
+    this.appSend({ type: 'hello', ext: !!this.ext });
+    readLines(s, MAX_APP_LINE, (msg) => this.handleAppMessage(msg), (e) => this.log('app:', e));
+    s.on('close', () => {
+      if (this.app !== s) return;
+      this.app = null;
+      this.log('app disconnected');
+      if (this.fromApp) this.stopTask('The app closed, so the task stopped.');
+    });
+  }
+
+  async handleAppMessage(m) {
+    if (!m || typeof m !== 'object') return;
+    const ref = typeof m.ref === 'string' && m.ref.length > 0 && m.ref.length <= 100 ? m.ref : null;
+    switch (m.type) {
+      case 'task':
+        if (!ref || typeof m.text !== 'string' || !m.text.trim()) return this.log('bad app task');
+        return this.startTask(cut(m.text.trim(), 4000), ref);
+      case 'stop':
+        if (this.fromApp && ref === this.task.ref) return this.stopTask('Stopped.');
+        return;
+      case 'approval': {
+        const a = typeof m.tok === 'string' && this.approvals.get(m.tok);
+        if (!a || a.ref === undefined) return this.log('app approval for unknown request');
+        return this.resolveApproval(m.tok, m.approved === true, false, m.always === true);
+      }
+      case 'status': return this.appSend({ type: 'hello', ext: !!this.ext });
+      default: return this.log('unknown app type', cut(m.type, 40));
+    }
   }
 
   async poll() {
@@ -588,10 +702,11 @@ async function main() {
   process.on('uncaughtException', (e) => { log('uncaught:', e); process.exit(1); });
   process.on('unhandledRejection', (e) => { log('unhandled:', e); process.exit(1); });
   const bridge = new Bridge({ config: settings.config, api: telegramApi(settings.token), paths, log });
-  const quit = () => { try { fs.unlinkSync(paths.sock); } catch {} process.exit(0); };
+  const quit = () => { for (const f of [paths.sock, paths.appSock]) { try { fs.unlinkSync(f); } catch {} } process.exit(0); };
   process.on('SIGTERM', quit);
   process.on('SIGINT', quit);
   await bridge.listen();
+  await bridge.listenApp();
   log(`${PROJECT} bridge started`);
   await bridge.poll();
 }

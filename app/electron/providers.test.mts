@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chatRequest, deltaOf, errorText, modelsRequest, parseModels, splitModel, sseData } from './providers.ts';
+import { addCallParts, chatRequest, toolTurn, deltaOf, errorText, modelsRequest, parseModels, splitModel, sseData } from './providers.ts';
 
 assert.deepEqual(splitModel('openrouter:meta/llama-3:free'), ['openrouter', 'meta/llama-3:free']);
 assert.deepEqual(splitModel('claude-sonnet-5-5'), ['anthropic', 'claude-sonnet-5-5']);
@@ -35,4 +35,26 @@ assert.equal(modelsRequest({ id: 'openai', base: 'https://o/v1', key: 'k' }).ini
 assert.deepEqual(parseModels('openai', { data: [{ id: 'text-embedding-3' }, { id: 'gpt-5' }, { id: 'whisper-1' }] }).map((m) => m.id), ['gpt-5']);
 assert.deepEqual(parseModels('gemini', { data: [{ id: 'models/gemini-2.5-pro' }] })[0].id, 'gemini-2.5-pro');
 assert.equal(parseModels('anthropic', { data: [{ id: 'x', display_name: 'X One' }] })[0].name, 'X One');
+// Tool calls, Anthropic: start, then args in pieces; OpenAI: pieces under tool_calls.
+const ac: any[] = [];
+addCallParts(ac, deltaOf('anthropic', '{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"tu1","name":"use_chrome"}}').calls!);
+addCallParts(ac, deltaOf('anthropic', '{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\\"task\\":"}}').calls!);
+addCallParts(ac, deltaOf('anthropic', '{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\\"x\\"}"}}').calls!);
+assert.deepEqual(ac, [{ index: 1, id: 'tu1', name: 'use_chrome', args: '{"task":"x"}' }]);
+const at = toolTurn('anthropic', 'Let me look.', ac, ['done']) as any[];
+assert.deepEqual(at[0].content[1], { type: 'tool_use', id: 'tu1', name: 'use_chrome', input: { task: 'x' } });
+assert.deepEqual(at[1].content[0], { type: 'tool_result', tool_use_id: 'tu1', content: 'done' });
+
+const oc: any[] = [];
+addCallParts(oc, deltaOf('openai', '{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"use_chrome","arguments":""}}]}}]}').calls!);
+addCallParts(oc, deltaOf('openai', '{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"task\\":\\"y\\"}"}}]}}]}').calls!);
+assert.deepEqual(oc, [{ index: 0, id: 'c1', name: 'use_chrome', args: '{"task":"y"}' }]);
+const ot = toolTurn('openai', '', oc, ['ok']) as any[];
+assert.equal(ot[0].tool_calls[0].function.arguments, '{"task":"y"}');
+assert.deepEqual(ot[1], { role: 'tool', tool_call_id: 'c1', content: 'ok' });
+
+const withTools = JSON.parse(chatRequest({ id: 'openai', base: 'https://o/v1', key: 'k' }, 'm', '', [{ role: 'user', content: 'hi' }], true, ot).init.body);
+assert.equal(withTools.tools[0].function.name, 'use_chrome');
+assert.equal(withTools.messages.length, 3);
+assert.equal(JSON.parse(a.init.body).tools, undefined);
 console.log('providers self-check ok');

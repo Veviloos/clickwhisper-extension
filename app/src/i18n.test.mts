@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { count, LANG_KEYS, setLang, t } from './i18n.ts';
+
+// Every English text the app passes to t() or count() has a Greek version.
+const keys = new Set(LANG_KEYS);
+const dir = new URL('.', import.meta.url);
+const missing: string[] = [];
+for (const f of fs.readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && f !== 'i18n.ts')) {
+  const src = fs.readFileSync(new URL(f, dir), 'utf8');
+  for (const m of src.matchAll(/\b(?:t|tr)\((['"])((?:\\.|(?!\1).)+)\1/g)) if (!keys.has(m[2].replace(/\\\\/g, '\\'))) missing.push(`${f}: ${m[2]}`);
+  for (const m of src.matchAll(/count\([^,]+, '([^']+)', '([^']+)'\)/g)) for (const k of [m[1], m[2]]) if (!keys.has(k)) missing.push(`${f}: ${k}`);
+}
+assert.deepEqual(missing, []);
+
+(globalThis as any).document = { documentElement: {} };
+assert.equal(t('Deny'), 'Deny');
+setLang('el');
+assert.equal(t('Deny'), 'Άρνηση');
+assert.equal(count(3, '1 step', '{n} steps'), '3 βήματα');
+assert.equal(t('Allow Clickwhisper on {name}?', { name: 'wetter.com' }), 'Να επιτρέπεται το Clickwhisper στο wetter.com;');
+assert.equal(t('not in the list'), 'not in the list');
+console.log('i18n self-check ok');

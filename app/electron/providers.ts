@@ -31,7 +31,21 @@ const headers = (c: Conn): Record<string, string> =>
 
 const fileText = (a: Attachment) => `<file name="${a.name}">\n${a.data}\n</file>`;
 
-export function chatRequest(c: Conn, model: string, system: string, turns: Turn[]) {
+export type ToolCall = { id: string; name: string; args: string };
+
+/** The one tool the app offers: a task for the Clickwhisper extension in the person's Chrome. */
+const CHROME_TOOL = {
+  name: 'use_chrome',
+  description: 'Do a task in the person\'s own Chrome browser with the Clickwhisper extension: open sites, search, read pages, click and fill in forms. '
+    + 'Use it when the answer needs the live web or a website. Describe the whole task in plain words. Returns what was found or done.',
+  schema: { type: 'object', properties: { task: { type: 'string', description: 'The task, e.g. "Find tomorrow\'s weather in Berlin on a weather site".' } }, required: ['task'] },
+};
+
+/**
+ * extra: native messages from earlier tool rounds of this reply (see toolTurn), sent after the turns.
+ * tools: offer use_chrome.
+ */
+export function chatRequest(c: Conn, model: string, system: string, turns: Turn[], tools = false, extra: unknown[] = []) {
   let body: unknown;
   if (c.id === 'anthropic') {
     const messages = turns.map((t) => ({
@@ -43,7 +57,10 @@ export function chatRequest(c: Conn, model: string, system: string, turns: Turn[
         ...(t.content ? [{ type: 'text', text: t.content }] : []),
       ],
     }));
-    body = { model, max_tokens: 8192, stream: true, ...(system ? { system } : {}), messages };
+    body = {
+      model, max_tokens: 8192, stream: true, ...(system ? { system } : {}), messages: [...messages, ...extra],
+      ...(tools ? { tools: [{ name: CHROME_TOOL.name, description: CHROME_TOOL.description, input_schema: CHROME_TOOL.schema }] } : {}),
+    };
   } else {
     const messages = [
       ...(system ? [{ role: 'system', content: system }] : []),
@@ -59,7 +76,10 @@ export function chatRequest(c: Conn, model: string, system: string, turns: Turn[
           : t.content,
       })),
     ];
-    body = { model, stream: true, messages };
+    body = {
+      model, stream: true, messages: [...messages, ...extra],
+      ...(tools ? { tools: [{ type: 'function', function: { name: CHROME_TOOL.name, description: CHROME_TOOL.description, parameters: CHROME_TOOL.schema } }] } : {}),
+    };
   }
   const url = (c.id === 'anthropic' ? c.base + '/messages' : apiBase(c) + '/chat/completions');
   return { url, init: { method: 'POST', headers: headers(c), body: JSON.stringify(body) } };
@@ -90,17 +110,58 @@ export function sseData(buffer: string) {
   return { events, rest };
 }
 
-export function deltaOf(id: ProviderId, data: string): { text?: string; error?: string; done?: boolean } {
+/** A piece of a tool call: `index` says which call it belongs to; id and name come first, args in pieces. */
+export type CallPart = { index: number; id?: string; name?: string; args?: string };
+export type Delta = { text?: string; error?: string; done?: boolean; calls?: CallPart[] };
+
+export function deltaOf(id: ProviderId, data: string): Delta {
   if (data === '[DONE]') return { done: true };
   let j: any;
   try { j = JSON.parse(data); } catch { return {}; }
   if (j?.error) return { error: errorText(j) };
   if (id === 'anthropic') {
     if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') return { text: j.delta.text };
+    if (j.type === 'content_block_start' && j.content_block?.type === 'tool_use') {
+      return { calls: [{ index: j.index, id: j.content_block.id, name: j.content_block.name }] };
+    }
+    if (j.type === 'content_block_delta' && j.delta?.type === 'input_json_delta') return { calls: [{ index: j.index, args: j.delta.partial_json }] };
     return j.type === 'message_stop' ? { done: true } : {};
   }
-  const text = j.choices?.[0]?.delta?.content;
-  return typeof text === 'string' && text ? { text } : {};
+  const d = j.choices?.[0]?.delta;
+  const out: Delta = {};
+  if (typeof d?.content === 'string' && d.content) out.text = d.content;
+  if (Array.isArray(d?.tool_calls)) {
+    out.calls = d.tool_calls.map((t: any, i: number) => ({
+      index: typeof t.index === 'number' ? t.index : i, id: t.id || undefined, name: t.function?.name || undefined, args: t.function?.arguments || undefined,
+    }));
+  }
+  return out;
+}
+
+/** Adds streamed call pieces to the calls of this round. */
+export function addCallParts(calls: (ToolCall & { index: number })[], parts: CallPart[]) {
+  for (const p of parts) {
+    let c = calls.find((x) => x.index === p.index);
+    if (!c) calls.push(c = { index: p.index, id: '', name: '', args: '' });
+    if (p.id) c.id = p.id;
+    if (p.name) c.name += p.name;
+    if (p.args) c.args += p.args;
+  }
+}
+
+/** The native messages for one tool round: what the model said and called, then the results. */
+export function toolTurn(id: ProviderId, text: string, calls: ToolCall[], results: string[]): unknown[] {
+  const input = (c: ToolCall) => { try { return JSON.parse(c.args || '{}'); } catch { return {}; } };
+  if (id === 'anthropic') {
+    return [
+      { role: 'assistant', content: [...(text ? [{ type: 'text', text }] : []), ...calls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: input(c) }))] },
+      { role: 'user', content: calls.map((c, i) => ({ type: 'tool_result', tool_use_id: c.id, content: results[i] })) },
+    ];
+  }
+  return [
+    { role: 'assistant', content: text || null, tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args || '{}' } })) },
+    ...calls.map((c, i) => ({ role: 'tool', tool_call_id: c.id, content: results[i] })),
+  ];
 }
 
 /** The readable message inside a provider's error reply (each shapes it a little differently). */

@@ -12,6 +12,10 @@ All notable changes to this project are written down here. The format follows
 - `app/` 0.2.0: streamed answers with Stop, Markdown, attachments, Projects, six providers with their real models, and a
   packaged Clickwhisper.app with its own icon.
 - `app/` 0.2.1: the app icon, the sidebar wordmark and the marks in the chat are the Clickwhisper logo.
+- `app/` 0.3.0: the model can use Chrome inside a normal chat (tool `use_chrome`): a "Use Chrome · N steps" block shows
+  the steps, and approvals appear as a card with Allow / Always for this site / Deny. Settings → General has a language
+  choice, English or Greek.
+- Bridge: a second socket, `run/app.sock`, for the Mac app. Its tasks, steps and approvals go to the app only.
 
 ### Changed
 

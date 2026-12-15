@@ -29,6 +29,7 @@ Runtime layout (created by `install.sh`, all under `$HOME`):
   config.json      0600  owner_id, model, allowlist, limits
   secrets.env      0600  TELEGRAM_BOT_TOKEN
   run/bridge.sock  0600  (dir 0700)
+  run/app.sock     0600  the Mac app's connection (see docs/protocol.md)
   logs/bridge.log  rotated at ~5 MB
 
 ~/Downloads/clickwhisper/   files saved by tasks; the only folder files may be sent from
@@ -44,7 +45,7 @@ Plain text = new task (one at a time). `/stop`, `/status`, `/model [default|haik
 - **No listening TCP port.** Telegram is reached by outbound long polling. The extension
   reaches the bridge through Chrome Native Messaging and a Unix socket inside a `0700`
   directory (socket `0600`). Any process running as the same macOS user can connect to
-  that socket; the bridge does not authenticate it beyond file permissions.
+  that socket, or to `app.sock`; the bridge does not authenticate them beyond file permissions.
 - **Single owner.** Messages and button presses are accepted only from `owner_id`, and only
   in the private chat with that user. Everything else is dropped silently and logged.
 - **Approvals.** `approval_request` becomes a Yes/No inline keyboard. Each button works once

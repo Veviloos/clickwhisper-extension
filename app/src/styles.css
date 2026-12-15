@@ -122,6 +122,18 @@ input, textarea { font: inherit; color: inherit; }
 .typing i:nth-child(2) { animation-delay: 0.15s; }
 .typing i:nth-child(3) { animation-delay: 0.3s; }
 @keyframes pulse { 50% { opacity: 0.3; } }
+.tool { margin: 10px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--elev); max-width: 560px; }
+.tool.failed { border-color: color-mix(in srgb, var(--danger) 50%, var(--border)); }
+.tool-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; text-align: left; }
+.tool-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.tool-dot.pulse { animation: pulse 1.2s ease-in-out infinite; }
+.tool-last, .tool-body { padding: 0 12px 10px 28px; color: var(--muted); font-size: 13.5px; }
+.tool-task { color: var(--text); margin-bottom: 6px; }
+.tool-body ol { margin: 0; padding-left: 18px; }
+.tool-result { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); white-space: pre-wrap; }
+.ask { margin: 10px 0; padding: 14px 16px; border: 1.5px solid var(--accent); border-radius: 12px; background: var(--accent-soft); max-width: 560px; }
+.ask p { margin: 6px 0 12px; color: var(--muted); white-space: pre-wrap; }
+.ask-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* History */
 .history { max-width: 760px; margin: 0 auto; padding: 12px 32px 40px; }

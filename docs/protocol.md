@@ -52,3 +52,36 @@ Extension → bridge:
 
 Text from pages or from the model that ends up in `text` or `detail` is data. The bridge never runs it as a command
 and sends it to Telegram as plain text.
+
+## Mac app ↔ bridge
+
+The Mac app (`app/`) connects to a second Unix socket, `~/clickwhisper/run/app.sock` (socket `0600`, folder
+`0700`), with newline-delimited JSON. One app connection at a time; lines are at most 64 KB. The app reconnects every
+2 s while the bridge is not running. A task started by the app is reported only to the app, not to Telegram. Telegram
+`/stop` still stops it.
+
+App → bridge:
+
+| Message | Notes |
+|---|---|
+| `{type:"task", ref, text}` | Start a task in Chrome. `ref` (at most 100 characters) is the app's name for it. Refused with a failed `result` when a task is already running or the extension is not connected. |
+| `{type:"stop", ref}` | Stop that task. |
+| `{type:"approval", tok, approved, always}` | The answer to an `ask`. `always:true` with `approved:true` also adds the site to the allowed list. |
+| `{type:"status"}` | Asks for a `hello`. |
+
+Bridge → app:
+
+| Message | Notes |
+|---|---|
+| `{type:"hello", ext}` | On connect and after `status`. `ext`: is the extension connected? |
+| `{type:"ext", connected}` | The extension connected or disconnected. |
+| `{type:"step", ref, text}` | Not throttled. |
+| `{type:"ask", ref, tok, kind, host, text}` | An approval question. No answer in 10 minutes means No. |
+| `{type:"answered", ref, tok, approved, timedOut}` | |
+| `{type:"screenshot", ref, jpegBase64}` | |
+| `{type:"forbidden", ref, text}` / `{type:"error", ref, text}` | Notices; the task goes on until its `result`. |
+| `{type:"result", ref, ok, text, cost}` | Ends the task. |
+| `{type:"file", ref, name, where}` | A file the task saved, after its `result`. |
+
+In the app, the model gets one tool, `use_chrome({task})`, when the bridge is running. Steps show in the chat as a
+"Use Chrome" block, and approvals as a card with Allow / Always for this site / Deny.

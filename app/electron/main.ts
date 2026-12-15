@@ -1,10 +1,11 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, safeStorage, shell } from 'electron';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  chatRequest, deltaOf, errorText, isProvider, modelsRequest, parseModels, PROVIDERS, splitModel, sseData,
-  type Conn, type Model, type ProviderId, type Turn,
+  addCallParts, chatRequest, deltaOf, errorText, toolTurn, isProvider, modelsRequest, parseModels, PROVIDERS, splitModel, sseData,
+  type Conn, type Model, type ProviderId, type ToolCall, type Turn,
 } from './providers';
 
 const shotIdx = process.argv.indexOf('--screenshot');
@@ -116,6 +117,75 @@ ipcMain.handle('models:list', async () => {
   return { models, errors };
 });
 
+/* The Clickwhisper bridge (bridge/bridge.mjs): runs Chrome tasks through the extension. One JSON message per line. */
+const bridgeSock = path.join(process.env.CLICKWHISPER_HOME || path.join(os.homedir(), 'clickwhisper'), 'run', 'app.sock');
+let bridge: net.Socket | null = null;
+let extUp = false;
+const bridgeTasks = new Map<string, (m: any) => void>();
+const bridgeSend = (m: object) => bridge?.write(JSON.stringify(m) + '\n');
+
+function connectBridge() {
+  if (shotFile) return;
+  const s = net.connect(bridgeSock);
+  let buf = '';
+  s.setEncoding('utf8');
+  s.on('connect', () => { bridge = s; });
+  s.on('data', (d: string) => {
+    buf += d;
+    if (buf.length > 4e6) return s.destroy(); // a line far bigger than any bridge message
+    for (let i; (i = buf.indexOf('\n')) >= 0;) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 1);
+      let m: any;
+      try { m = JSON.parse(line); } catch { continue; }
+      if (m?.type === 'hello') extUp = !!m.ext;
+      else if (m?.type === 'ext') extUp = !!m.connected;
+      else if (typeof m?.ref === 'string') bridgeTasks.get(m.ref)?.(m);
+    }
+  });
+  s.on('error', () => { /* not running: retried on close */ });
+  s.on('close', () => {
+    if (bridge === s) bridge = null;
+    extUp = false;
+    for (const h of [...bridgeTasks.values()]) h({ type: 'result', ok: false, text: 'The Clickwhisper bridge stopped.' });
+    setTimeout(connectBridge, 2000);
+  });
+}
+
+/** Runs one use_chrome task; steps and approval questions go to the window as tool events. */
+function runChrome(ref: string, task: string, send: (ev: object) => void, signal: AbortSignal): Promise<{ ok: boolean; text: string }> {
+  return new Promise((resolve) => {
+    if (!bridge) return resolve({ ok: false, text: 'The Clickwhisper bridge is not running on this Mac.' });
+    if (!extUp) return resolve({ ok: false, text: 'Chrome with the Clickwhisper extension is not connected. Ask the person to open Chrome.' });
+    const notes: string[] = [];
+    const finish = (r: { ok: boolean; text: string }) => {
+      bridgeTasks.delete(ref);
+      signal.removeEventListener('abort', onAbort);
+      resolve({ ok: r.ok, text: [r.text, ...notes].filter(Boolean).join('\n') });
+    };
+    const onAbort = () => { bridgeSend({ type: 'stop', ref }); finish({ ok: false, text: 'Stopped.' }); };
+    signal.addEventListener('abort', onAbort);
+    bridgeTasks.set(ref, (m) => {
+      const text = typeof m.text === 'string' ? m.text : '';
+      if (m.type === 'step') send({ tool: { id: ref, step: text } });
+      else if (m.type === 'ask') send({ tool: { id: ref, ask: { tok: String(m.tok), text, host: typeof m.host === 'string' ? m.host : '' } } });
+      else if (m.type === 'answered') send({ tool: { id: ref, answered: { tok: String(m.tok), approved: !!m.approved, timedOut: !!m.timedOut } } });
+      else if (m.type === 'forbidden' || m.type === 'error') { send({ tool: { id: ref, step: text } }); notes.push(text); }
+      else if (m.type === 'file') notes.push(`Saved a file: ${m.name} (${m.where})`);
+      else if (m.type === 'result') finish({ ok: !!m.ok, text });
+    });
+    bridgeSend({ type: 'task', ref, text: task });
+  });
+}
+
+ipcMain.handle('chrome:approve', (_e, tok: unknown, approved: unknown, always: unknown) => {
+  if (typeof tok === 'string' && tok.length <= 100) bridgeSend({ type: 'approval', tok, approved: approved === true, always: always === true });
+});
+
+const CHROME_NOTE = '\n\nYou can use the person\'s Chrome with the use_chrome tool when an answer needs the live web or a website. '
+  + 'The person sees each step and approves sites, so just use it, then answer naturally from what you found.';
+const MAX_ROUNDS = 6;
+
 /* Streaming chat: replies arrive as 'chat:event' messages; 'chat:stop' cancels. */
 const streams = new Map<string, AbortController>();
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
@@ -150,28 +220,52 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
     } else {
       const c = isProvider(provider) ? conn(provider) : null;
       if (!c) throw new Error(`${PROVIDERS[provider as ProviderId]?.name ?? 'This provider'} isn’t set up. Open Settings → Providers.`);
-      const { url, init } = chatRequest(c, model, req.system, turns);
-      const res = await fetch(url, { ...init, signal: ac.signal });
-      if (!res.ok) {
-        const text = await res.text();
-        let msg = `Request failed (${res.status}).`;
-        try { msg = errorText(JSON.parse(text)); } catch { /* not JSON */ }
-        throw new Error(msg);
-      }
-      const reader = res.body!.getReader();
-      const dec = new TextDecoder();
-      let buf = '';
-      read: for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        const { events, rest } = sseData(buf + dec.decode(value, { stream: true }));
-        buf = rest;
-        for (const data of events) {
-          const ev = deltaOf(c.id, data);
-          if (ev.error) throw new Error(ev.error);
-          if (ev.text) send({ text: ev.text });
-          if (ev.done) break read;
+      let tools = !!bridge;
+      const extra: unknown[] = [];
+      for (let round = 0; round < MAX_ROUNDS; round++) {
+        const { url, init } = chatRequest(c, model, req.system + (tools ? CHROME_NOTE : ''), turns, tools, extra);
+        const res = await fetch(url, { ...init, signal: ac.signal });
+        if (!res.ok) {
+          const text = await res.text();
+          let msg = `Request failed (${res.status}).`;
+          try { msg = errorText(JSON.parse(text)); } catch { /* not JSON */ }
+          // Some models (often local ones) take no tools: ask again without them.
+          if (tools && res.status === 400 && /tool|function/i.test(msg)) { tools = false; round--; continue; }
+          throw new Error(msg);
         }
+        const reader = res.body!.getReader();
+        const dec = new TextDecoder();
+        let buf = '', said = '';
+        const calls: (ToolCall & { index: number })[] = [];
+        read: for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          const { events, rest } = sseData(buf + dec.decode(value, { stream: true }));
+          buf = rest;
+          for (const data of events) {
+            const ev = deltaOf(c.id, data);
+            if (ev.error) throw new Error(ev.error);
+            if (ev.text) { said += ev.text; send({ text: ev.text }); }
+            if (ev.calls) addCallParts(calls, ev.calls);
+            if (ev.done) break read;
+          }
+        }
+        if (!calls.length) break;
+        if (round === MAX_ROUNDS - 1) { send({ text: '\n\n(Stopped after several Chrome tasks in one reply.)' }); break; }
+        const results: string[] = [];
+        for (const call of calls) {
+          if (!call.id) call.id = `call_${round}_${call.index}`;
+          let task = '';
+          try { task = String(JSON.parse(call.args || '{}').task ?? ''); } catch { /* bad args */ }
+          if (call.name !== 'use_chrome' || !task.trim()) { results.push('Error: use_chrome needs a task.'); continue; }
+          const ref = `${reqId}:${round}:${call.index}`.slice(0, 100);
+          send({ tool: { id: ref, start: task.slice(0, 500) } });
+          const r = await runChrome(ref, task.slice(0, 4000), send, ac.signal);
+          send({ tool: { id: ref, done: { ok: r.ok, text: r.text.slice(0, 2000) } } });
+          if (ac.signal.aborted) throw new Error('stopped');
+          results.push((r.ok ? '' : 'The task did not finish: ') + r.text);
+        }
+        extra.push(...toolTurn(c.id, said, calls, results));
       }
     }
     send({ done: true });
@@ -264,6 +358,7 @@ app.whenReady().then(() => {
   const icon = path.join(__dirname, '../build/icon.png');
   if (process.platform === 'darwin' && !app.isPackaged && !shotFile && fs.existsSync(icon)) app.dock?.setIcon(icon);
   createWindow();
+  connectBridge();
 });
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin' || shotFile) app.quit(); });
