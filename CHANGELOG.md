@@ -29,6 +29,8 @@ All notable changes to this project are written down here. The format follows
 - Downloads during a bridge task wait for the owner's Yes before Chrome writes anything (no more file saved before
   the answer), and go to `~/Downloads/clickwhisper`. The bot says where the file is and asks before sending a copy to
   Telegram. Chrome's download folder no longer has to be changed.
+- Docs: README, bridge README and the Greek guide describe the download folder, the tab closing, card numbers, other
+  providers in the side panel and where not to clone the repository; outdated "not run end to end" and "tiny downloads" notes removed.
 - A refused step (payment, password, security code, access grant) is said in plain words, after the step that led to it.
 - A card number typed into any field (not only one named like a card field) is refused as a payment step.
 - Tasks from Telegram tell the agent where downloads go, so its answer says that in one short line instead of guessing, and says nothing about downloads when there were none.

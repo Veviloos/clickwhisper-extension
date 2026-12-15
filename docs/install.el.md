@@ -37,10 +37,10 @@
 
 ## Βήμα 4 – Εγκατάσταση της γέφυρας
 
-1. Βάλε το repo κάπου (π.χ. `~/Downloads/clickwhisper`) και πήγαινε στον φάκελο `bridge`. **Όχι** μέσα σε άλλον φάκελο που χρησιμοποιεί άλλο πρόγραμμά σου.
+1. Βάλε το repo κάπου (π.χ. `~/Downloads/clickwhisper-src`· **όχι** `~/clickwhisper` ούτε `~/Downloads/clickwhisper`: εκεί η γέφυρα κρατά τις ρυθμίσεις της και τα αρχεία των εργασιών) και πήγαινε στον φάκελο `bridge`. **Όχι** μέσα σε άλλον φάκελο που χρησιμοποιεί άλλο πρόγραμμά σου.
 2. Πρώτα δοκιμή χωρίς αλλαγές:
    ```sh
-   cd ~/Downloads/clickwhisper/bridge
+   cd ~/Downloads/clickwhisper-src/bridge
    NODE_BIN="$HOME/.local/node/bin/node" ./install.sh --dry-run
    ```
 3. Αν όλα φαίνονται λογικά, η κανονική εγκατάσταση:
@@ -51,7 +51,7 @@
 4. Στο τέλος σου δείχνει δύο πράγματα: το **Extension ID** και το **key**. Αποθηκεύονται και στα
    `~/clickwhisper/extension-id.txt` και `~/clickwhisper/extension-manifest-key.txt`.
 
-Τι φτιάχνει: τον φάκελο `~/clickwhisper` (ρυθμίσεις 0600, logs, downloads), το αρχείο για το Chrome
+Τι φτιάχνει: τον φάκελο `~/clickwhisper` (ρυθμίσεις 0600, logs), το αρχείο για το Chrome
 στο `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/` και το LaunchAgent στο
 `~/Library/LaunchAgents/` ώστε η γέφυρα να ξεκινά μόνη της.
 
@@ -69,14 +69,16 @@
 
 Δεν αλλάζεις τίποτα: άφησε τον φάκελο λήψεων του Chrome στις **Λήψεις** (η προεπιλογή) και κλειστή την ερώτηση για τη θέση αποθήκευσης κάθε αρχείου.
 
-Σε μια εργασία του bot, κάθε λήψη περιμένει το Yes σου και αποθηκεύεται στο `~/Downloads/clickwhisper`. Το bot σού λέει πού είναι και στέλνει αντίγραφο στο Telegram μόνο αν πεις ξανά Yes. Οι δικές σου λήψεις δεν αλλάζουν.
+Σε μια εργασία του bot, κάθε λήψη περιμένει το Yes σου και αποθηκεύεται στο `~/Downloads/clickwhisper`. Στο τέλος το bot σού λέει πού είναι και στέλνει αντίγραφο στο Telegram μόνο αν πεις ξανά Yes. Οι δικές σου λήψεις δεν αλλάζουν.
+
+Αν έχεις κι άλλη επέκταση που δίνει όνομα στις λήψεις (π.χ. Claude in Chrome), το Chrome σώζει το αρχείο στις Λήψεις πριν απαντήσεις. Με Yes η γέφυρα το μεταφέρει στο `~/Downloads/clickwhisper`· με No σου λέει ότι είναι ήδη εκεί.
 
 ## Βήμα 7 – Load unpacked της επέκτασης
 
 1. Φτιάξε την επέκταση με το κλειδί της γέφυρας (Node 24):
    ```sh
    export PATH="$HOME/.local/node/bin:$PATH"
-   cd ~/Downloads/clickwhisper/extension
+   cd ~/Downloads/clickwhisper-src/extension
    corepack pnpm install
    CLICKWHISPER_EXTENSION_KEY="$(cat ~/clickwhisper/extension-manifest-key.txt)" corepack pnpm build
    ```

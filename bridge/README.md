@@ -30,7 +30,8 @@ Runtime layout (created by `install.sh`, all under `$HOME`):
   secrets.env      0600  TELEGRAM_BOT_TOKEN
   run/bridge.sock  0600  (dir 0700)
   logs/bridge.log  rotated at ~5 MB
-  downloads/       the only folder files may be sent from
+
+~/Downloads/clickwhisper/   files saved by tasks; the only folder files may be sent from
 ```
 
 ## Commands (Telegram)
@@ -52,10 +53,12 @@ Plain text = new task (one at a time). `/stop`, `/status`, `/model haiku|sonnet|
   `maxSteps` are passed to the extension, which enforces them.
   The bridge checks them at start: `maxMinutes` 1–1440 (whole minutes), `maxUsd` 0.01–100,
   `maxSteps` 1–1000 (whole steps). Anything else stops the start with a message saying which value is wrong.
-- **Files.** `file` messages carry a bare name. The bridge sends a file only if the name has
-  no `/`, `\`, `..` or NUL, the downloads folder resolves inside `~/clickwhisper`, and the
-  file is opened with `O_NOFOLLOW` (no symlinks), is a regular file, has a single hard link
-  and is ≤ 50 MB. Anything else is refused and logged. It never reads outside `~/clickwhisper`.
+- **Files.** `file` messages carry a bare name (and the path Chrome saved it to). The bridge
+  offers a file only if the name has no `/`, `\`, `..` or NUL, the folder `~/Downloads/clickwhisper`
+  is not a symlink, and the file is opened with `O_NOFOLLOW` (no symlinks), is a regular file,
+  has a single hard link and is ≤ 50 MB. A file another extension made Chrome save straight
+  into `~/Downloads` is moved into that folder first (never over an existing file). The copy
+  goes to Telegram only after the owner's second Yes. Anything else is refused and logged.
 - **Secrets.** `config.json` and `secrets.env` must be `0600` (no group/other bits) or the
   bridge refuses to start. The log redacts the token and anything shaped like a Telegram bot
   token or an Anthropic key.

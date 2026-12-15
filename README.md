@@ -66,8 +66,8 @@ What it is built to handle:
 - **Writes ask first.** Every click, Enter or upload that looks like submit, send, delete or upload is held until
   you press Yes. So is every download. Silence, a timeout (10 minutes), `/stop` or a lost connection all count as No.
   The detection is done by the browser control layer, not by the model, so a page cannot talk the model out of it.
-- **Some things are never done.** Payments, typing passwords or one-time codes, and granting access (OAuth and
-  similar) are refused in every case. You get a message, the task stops at that step. The values of such fields are
+- **Some things are never done.** Payments, typing a card number (in any field), passwords or one-time codes, and
+  granting access (OAuth and similar) are refused in every case. You get a message, the task stops at that step. The values of such fields are
   hidden from the model.
 - **Sites are listed.** A task may use only the sites on its allowlist (a host also covers its subdomains). The agent
   asks before it opens any other site. If you say Yes, that site is allowed for the rest of the task.
@@ -77,9 +77,8 @@ What it is built to handle:
 - **No listening port.** The bridge reaches Telegram with outgoing requests only. Chrome and the bridge talk
   through native messaging and a Unix socket in a `0700` folder.
 - **Files stay in one folder, and you choose.** A download waits for your Yes before Chrome writes it, then lands
-  in `~/Downloads/clickwhisper`. The bot says where it is and sends a copy to Telegram only if you say Yes again. It
-  refuses paths, `..`, symlinks, hard links and anything over 50 MB. If another extension makes Chrome save the
-  file straight into `~/Downloads`, the bridge moves it into `~/Downloads/clickwhisper` first.
+  in `~/Downloads/clickwhisper`. At the end of the task the bot says where it is and sends a copy to Telegram only if
+  you say Yes again. It refuses paths, `..`, symlinks, hard links and anything over 50 MB.
 - **Secrets stay out of the repo and the logs.** The bot token lives in `~/clickwhisper/secrets.env` (`0600`). The
   bridge will not start if that file or `config.json` can be read by others, and its log masks tokens and API keys.
 - **No telemetry.** The extension talks to your model provider and the sites it opens. Nothing goes to us.
@@ -92,8 +91,9 @@ What it does not protect against:
   to be the extension, or read the bot token. The design assumes that account is yours alone.
 - **Your Telegram account.** Whoever controls it controls the bot. Turn on Telegram's two-step verification.
 - **A compromised machine, Chrome profile or model provider.**
-- **Tiny downloads.** A very small file can finish before the pause lands. It stays in the downloads folder but is
-  not sent to you.
+- **Other extensions that name downloads.** Chrome lets only one extension decide a download's name. If another
+  one does (Claude in Chrome does), Chrome saves the file in `~/Downloads` before your answer. On Yes the bridge
+  moves it into `~/Downloads/clickwhisper` and offers it; on No it tells you the file is already there.
 
 Found a hole? See [SECURITY.md](SECURITY.md).
 
@@ -101,6 +101,9 @@ Found a hole? See [SECURITY.md](SECURITY.md).
 
 You need a Mac with Chrome, Node 24 and an Anthropic API key. No admin rights are needed. A step-by-step guide in
 Greek is in [docs/install.el.md](docs/install.el.md).
+
+Clone the repository anywhere except `~/clickwhisper` and `~/Downloads/clickwhisper`: the bridge uses those two
+folders for its settings and for the files tasks save. For example `git clone … ~/src/clickwhisper`.
 
 1. **Make a new Telegram bot.** In Telegram, open @BotFather, send `/newbot` and keep the token it gives you. Use a
    new bot, not one you already use for something else. Optionally send `/setjoingroups` and disable it.
@@ -155,7 +158,8 @@ Greek is in [docs/install.el.md](docs/install.el.md).
    Then send `/help` to your bot.
 
 To remove it, run `bridge/uninstall.sh` (try `--dry-run` first). It moves everything to the Trash and asks before
-it moves `~/clickwhisper`. Remove the extension in `chrome://extensions`.
+it moves `~/clickwhisper`. Remove the extension in `chrome://extensions`. Files from tasks stay in
+`~/Downloads/clickwhisper`; delete that folder yourself if you want.
 
 More detail: [extension/README_INSTALL.md](extension/README_INSTALL.md) and [bridge/README.md](bridge/README.md).
 
@@ -173,8 +177,9 @@ Any plain message to the bot starts a task. One task runs at a time.
 | `/sites remove <host>` | Removes one. |
 | `/help` | The list above. |
 
-While a task runs you get its steps (throttled, so your phone does not buzz every second), Yes/No questions, and at
-the end a screenshot, the result and the cost. Each button works once.
+While a task runs you get its steps (throttled, so your phone does not buzz every second) and Yes/No questions. At
+the end you get the result with its cost, a screenshot of the last page and, if a file was saved, where it is with
+the question whether to send a copy. Then the task's tabs close. Each button works once.
 
 ## Configuration
 
@@ -211,9 +216,8 @@ pricing page. An unknown model is charged at the most expensive row, so the limi
 
 Be aware of these:
 
-- **Not yet run end to end on a real Mac.** The bridge and the extension have unit tests, and we ran the real bridge
-  and native host against a simulated extension and a fake Telegram. The full chain with real Chrome, real launchd
-  and the real Telegram API has not been tested yet. Expect rough edges in the install steps.
+- **Young.** The full chain (Telegram, bridge, Chrome, real sites) has run on one Mac: site, submit, download,
+  password and card checks behaved as described. It has not been used widely yet; expect rough edges.
 - **macOS and Chrome only.** The install script, paths and LaunchAgent are macOS specific. The native host is
   registered for Google Chrome, not Edge or Chromium.
 - **One person, one task at a time.**
@@ -221,6 +225,8 @@ Be aware of these:
   you get the question as a step. Send a new, clearer task.
 - **A crash can repeat a message.** Telegram's update offset is kept in memory, so if the bridge crashes while it
   handles a message, that message may start a task again after the restart. Anything consequential still asks.
+- **A redirect to another site stops the task.** If a page you allowed sends the agent on to another host (for
+  example a login that redirects), the step can be refused instead of asked about. Send the task with the final site.
 - **A service worker restart stops the task.** Chrome sometimes restarts the extension's worker. The task is left
   "interrupted" and the bridge tells you the connection dropped.
 
@@ -246,8 +252,9 @@ It has a simple bot API, works on every phone, and lets the bridge use long poll
 listen for incoming connections.
 
 **Which models work?**
-Bridge tasks use Anthropic models (Haiku, Sonnet, Opus). The side panel still works with every provider Nanobrowser
-supports.
+Tasks from Telegram use Anthropic models (Haiku, Sonnet, Opus): the bridge picks them by family and the cost limit
+uses Anthropic's prices. The side panel, which you use in Chrome itself, also works with OpenAI, Google Gemini,
+OpenRouter, Amazon Bedrock, any OpenAI-compatible server and local models (Ollama, LM Studio).
 
 **What does it cost?**
 The software is free. You pay Anthropic for the tokens. The default limit is 1 USD per task.
