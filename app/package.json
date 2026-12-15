@@ -6,7 +6,7 @@
   "main": "dist-electron/main.js",
   "scripts": {
     "build": "node --no-warnings src/history.test.mts && node --no-warnings src/tools.test.mts && node --no-warnings src/i18n.test.mts && node --no-warnings electron/providers.test.mts && node scripts/make-icon.mjs && tsc -p tsconfig.electron.json && tsc -p tsconfig.json && vite build",
-    "package": "npm run build && electron-packager . Clickwhisper --platform=darwin --icon=build/icon.icns --app-bundle-id=app.clickwhisper.desktop --app-version=0.3.0 --out=release --overwrite --asar --ignore=\"^/(node_modules|src|electron|scripts|shots|release|build|index\\.html|tsconfig.*|vite\\.config\\..*)($|/)\""
+    "package": "npm run build && electron-packager . Clickwhisper --platform=darwin --arch=arm64 --icon=build/icon.icns --app-bundle-id=app.clickwhisper.desktop --app-version=0.3.0 --out=release --overwrite --asar --ignore=\"^/(node_modules|src|electron|scripts|shots|release|build|index\\.html|tsconfig.*|vite\\.config\\..*)($|/)\""
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
