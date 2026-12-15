@@ -9,7 +9,10 @@ vi.mock('@src/store/settings', () => ({
   capabilityOf: () => ({}),
   setLive: async () => undefined,
   providersStorage: {
-    get: async () => [{ id: 'p', kind: 'anthropic', models: [{ name: 'claude-sonnet-4-5' }] }],
+    get: async () => [
+      { id: 'p', kind: 'anthropic', models: [{ name: 'claude-sonnet-4-5' }] },
+      { id: 'o', kind: 'openai', models: [{ name: 'gpt-5' }] },
+    ],
   },
   settingsStorage: { get: async () => undefined },
 }));
@@ -100,6 +103,26 @@ describe('native channel', () => {
     onMessage({ type: 'task', id: 't2', text: 'again', model: 'sonnet', limits: {}, allowlist: [] });
     await vi.waitFor(() => expect(sent.find(m => m.type === 'started' && m.id === 't2')).toBeTruthy());
     expect(sent.find(m => m.type === 'result' && m.id === 't2')).toBeUndefined();
+  });
+
+  it('runs any configured model, names the set-up ones for an unknown one, and shows no cost without a price', async () => {
+    const { listenForBridge } = await import('../native-channel');
+    const manager = {
+      external: new Map(),
+      scope: { add: async () => undefined, release: vi.fn(async () => undefined) },
+      handle: vi.fn(async (_c: unknown, command: { type: string }) => {
+        if (command.type === 'subscribe') throw new Error('tab gone');
+      }),
+    };
+    listenForBridge(manager as never);
+
+    onMessage({ type: 'task', id: 'x', text: 'hi', model: 'llama-9', limits: {}, allowlist: [] });
+    await vi.waitFor(() => expect(sent.find(m => m.type === 'result' && m.id === 'x')).toBeTruthy());
+    expect(String(sent.find(m => m.id === 'x')?.text)).toContain('Set up: claude-sonnet-4-5, gpt-5.');
+
+    onMessage({ type: 'task', id: 'g', text: 'hi', model: 'gpt-5', limits: {}, allowlist: [] });
+    await vi.waitFor(() => expect(sent.find(m => m.type === 'result' && m.id === 'g')).toBeTruthy());
+    expect(sent.find(m => m.type === 'cost' && m.id === 'g')).toMatchObject({ usd: null });
   });
 
   it("closes the previous task's tabs when the next task starts", async () => {

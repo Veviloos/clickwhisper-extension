@@ -103,13 +103,21 @@ describe('model choice', () => {
     { id: 'o', kind: 'openai', models: [{ name: 'gpt-5' }] },
     { id: 'a', kind: 'anthropic', models: [{ name: 'claude-haiku-4-5' }, { name: 'claude-sonnet-4-6' }] },
   ];
-  it('picks a configured Anthropic model by family or exact name', () => {
+  it("picks an Anthropic model by family, or any provider's model by exact name", () => {
     expect(pickModel(providers, 'Sonnet')).toEqual({ providerId: 'a', model: 'claude-sonnet-4-6' });
     expect(pickModel(providers, 'haiku')).toEqual({ providerId: 'a', model: 'claude-haiku-4-5' });
     expect(pickModel(providers, 'claude-haiku-4-5')).toEqual({ providerId: 'a', model: 'claude-haiku-4-5' });
+    expect(pickModel(providers, 'GPT-5')).toEqual({ providerId: 'o', model: 'gpt-5' });
     expect(pickModel(providers, 'opus')).toBeNull();
-    expect(pickModel(providers, 'gpt-5')).toBeNull();
-    expect(pickModel(providers, undefined)).toBeNull();
+    expect(pickModel(providers, 'gpt-4o')).toBeNull();
+  });
+  it('uses the default model of Settings for "default" or nothing, if it is still set up', () => {
+    const def = { providerId: 'o', model: 'gpt-5' };
+    expect(pickModel(providers, 'default', def)).toEqual(def);
+    expect(pickModel(providers, undefined, def)).toEqual(def);
+    expect(pickModel(providers, 'default', { providerId: 'o', model: 'gone' })).toBeNull();
+    expect(pickModel(providers, 'default', null)).toBeNull();
+    expect(pickModel([{ id: 'o', kind: 'openai', models: [{ name: 'opus-x-1' }] }], 'opus')).toBeNull();
   });
 });
 

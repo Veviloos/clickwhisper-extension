@@ -94,8 +94,10 @@ test('/status, /model, /sites', async () => {
   await b.handleUpdate(msg(OWNER, '/model opus'));
   assert.equal(b.config.model, 'opus');
   assert.deepEqual(ext.sent.at(-1), { type: 'config', model: 'opus' });
-  await b.handleUpdate(msg(OWNER, '/model gpt'));
-  assert.equal(b.config.model, 'opus');
+  await b.handleUpdate(msg(OWNER, '/model gpt-5'));
+  assert.equal(b.config.model, 'gpt-5'); // any provider's model: the extension checks it is set up
+  await b.handleUpdate(msg(OWNER, '/model <b>'));
+  assert.equal(b.config.model, 'gpt-5');
   await b.handleUpdate(msg(OWNER, '/sites add Wikipedia.org'));
   assert.deepEqual(b.config.allowlist, ['example.com', 'wikipedia.org']);
   await b.handleUpdate(msg(OWNER, '/sites remove example.com'));
@@ -236,6 +238,8 @@ test('forbidden, error, cost and screenshot are forwarded', async () => {
   assert.match(texts().at(-1), /^⚠️/);
   await b.handleExtMessage({ type: 'cost', id: 't', usd: 0.0123, inputTokens: 10, outputTokens: 5 });
   assert.match(texts().at(-1), /0\.0123/); // cost with no current task (e.g. after /stop): sent right away
+  await b.handleExtMessage({ type: 'cost', id: 't', usd: null, inputTokens: 10, outputTokens: 5 });
+  assert.equal(texts().at(-1), '💰 10 in / 5 out tokens'); // a model with no known price: tokens only
   await b.handleExtMessage({ type: 'screenshot', id: 't', caption: 'page', jpegBase64: Buffer.from('jpegdata').toString('base64') });
   const ph = calls.find((c) => c.method === 'sendPhoto');
   assert.ok(ph.body instanceof FormData);
@@ -359,6 +363,7 @@ test('permissions: secrets/config 0644 refuses to start', () => {
   const s = loadSettings(p);
   assert.equal(s.token, TOKEN);
   assert.equal(s.config.owner_id, OWNER);
+  assert.equal(s.config.model, 'default'); // no model in config.json: the one chosen in the extension
 });
 
 test('without limits in config.json a task has none: no timer, nothing sent', async () => {
@@ -516,7 +521,7 @@ test('cost during a task: no message per reply, only the latest together with th
   for (let i = 1; i <= 5; i++) await b.handleExtMessage({ type: 'cost', id, usd: 0.001 * i, inputTokens: i, outputTokens: i });
   assert.equal(texts().length, before);
   await b.handleExtMessage({ type: 'result', id, ok: true, text: 'finished' });
-  assert.equal(texts().at(-1), '✅ finished\n💰 $0.0050 (in 5 / out 5 tokens)');
+  assert.equal(texts().at(-1), '✅ finished\n💰 $0.0050 (5 in / 5 out tokens)');
 });
 
 test('plain() drops Markdown bold markers', async () => {

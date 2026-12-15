@@ -18,7 +18,8 @@ const LOG_MAX = 5 * 1024 * 1024;
 const MAX_DOC = 50 * 1024 * 1024; // Bot API sendDocument limit
 const MAX_PHOTO = 10 * 1024 * 1024; // Bot API sendPhoto limit
 const MAX_LINE = 64 * 1024 * 1024; // Chrome extension->host limit
-export const MODELS = ['haiku', 'sonnet', 'opus'];
+// "default" = the model chosen in the extension's Settings; haiku/sonnet/opus = an Anthropic family; else a model's exact name.
+export const MODEL_RE = /^[\w.:/@+-]{1,100}$/;
 // No limit unless the owner sets one in config.json: each owner decides what their agent may spend.
 const DEFAULT_LIMITS = {};
 // Sane ranges for config.json values (a bad value stops startup with a clear message).
@@ -102,7 +103,7 @@ export function loadSettings(p) {
   if (!Number.isSafeInteger(ownerId) || ownerId <= 0) throw new Error('config.json: invalid owner_id');
   const config = {
     owner_id: ownerId,
-    model: MODELS.includes(raw.model) ? raw.model : 'sonnet',
+    model: typeof raw.model === 'string' && MODEL_RE.test(raw.model) ? raw.model : 'default',
     allowlist: Array.isArray(raw.allowlist) ? raw.allowlist.filter((h) => HOST_RE.test(h)) : [],
     limits: checkLimits(raw.limits),
   };
@@ -226,7 +227,7 @@ const HELP = [
   `${PROJECT}: send me a task in plain text and I'll start on it.`,
   '/stop – stop the task',
   '/status – what is happening now',
-  '/model haiku|sonnet|opus – switch model',
+  '/model – the model; /model default|haiku|sonnet|opus|<name> to switch',
   '/sites – list allowed sites',
   '/sites add <host> · /sites remove <host>',
   '/help – this help',
@@ -302,9 +303,9 @@ export class Bridge {
         return this.send(`Running: "${cut(this.task.text, 200)}" for ${sec}s. Extension: ${ext}.`);
       }
       case '/model': {
-        const m = (args[0] || '').toLowerCase();
-        if (!m) return this.send(`Model: ${this.config.model}. To switch: /model haiku|sonnet|opus`);
-        if (!MODELS.includes(m)) return this.send('Choose one of: haiku, sonnet, opus');
+        const m = args[0] || '';
+        if (!m) return this.send(`Model: ${this.config.model}.\nTo switch: /model default (the one chosen in the extension), /model haiku|sonnet|opus, or /model <exact name from the extension's Settings>.`);
+        if (!MODEL_RE.test(m)) return this.send('That is not a model name. Example: /model default');
         this.config.model = m;
         this.persist(this.config);
         this.extSend({ type: 'config', model: m });
@@ -382,7 +383,9 @@ export class Bridge {
       case 'cost': {
         // The extension sends cost after every model reply (running total): keep the latest and show it
         // once with the result. A cost after /stop (the task is already closed here) is shown right away.
-        const line = `💰 $${Number(m.usd || 0).toFixed(4)} (in ${Number(m.inputTokens) || 0} / out ${Number(m.outputTokens) || 0} tokens)`;
+        // usd is null for a model whose price the extension does not know (not Anthropic): tokens only.
+        const tokens = `${Number(m.inputTokens) || 0} in / ${Number(m.outputTokens) || 0} out tokens`;
+        const line = m.usd == null ? `💰 ${tokens}` : `💰 $${Number(m.usd).toFixed(4)} (${tokens})`;
         if (current) { this.task.costLine = line; return; }
         return this.send(line);
       }
@@ -405,7 +408,7 @@ export class Bridge {
       case 'approval_request': return this.askApproval(m);
       case 'status':
         return this.send(m.busy
-          ? `Extension: working. Step: ${cut(m.step, 300)} · ${Number(m.elapsedSec) || 0}s · $${Number(m.usd || 0).toFixed(4)}`
+          ? `Extension: working. Step: ${cut(m.step, 300)} · ${Number(m.elapsedSec) || 0}s${m.usd == null ? '' : ` · $${Number(m.usd).toFixed(4)}`}`
           : 'Extension: idle.');
       case 'error': return this.send(`⚠️ Extension error: ${cut(m.message, 1000)}`);
       default: return this.log('unknown ext type', cut(m.type, 40));

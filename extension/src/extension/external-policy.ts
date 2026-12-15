@@ -102,18 +102,23 @@ export function costUsd(model: string, usage: Usage): number {
 }
 
 /**
- * The configured Anthropic model a task asks for: "haiku", "sonnet" or "opus" pick the first such model of an Anthropic
- * provider; anything else must be a configured model's exact name. Null when none is configured.
+ * The configured model a task asks for. "default" (or nothing) is the model chosen in Settings, the one the side panel
+ * starts with; "haiku", "sonnet" or "opus" pick the first such model of an Anthropic provider; anything else must be a
+ * configured model's exact name, of any provider. Null when none is configured.
  */
 export function pickModel(
   providers: ReadonlyArray<{ id: string; kind: string; models: ReadonlyArray<{ name: string }> }>,
   wanted: unknown,
+  fallback?: ModelRef | null,
 ): ModelRef | null {
   const w = typeof wanted === 'string' ? wanted.trim().toLowerCase() : '';
-  if (!w) return null;
+  if (!w || w === 'default') {
+    const p = fallback && providers.find(p => p.id === fallback.providerId);
+    return p && p.models.some(m => m.name === fallback.model) ? fallback : null;
+  }
   const family = w === 'haiku' || w === 'sonnet' || w === 'opus';
   for (const p of providers) {
-    if (p.kind !== 'anthropic') continue;
+    if (family && p.kind !== 'anthropic') continue;
     const m = p.models.find(m => (family ? m.name.toLowerCase().includes(`-${w}-`) : m.name.toLowerCase() === w));
     if (m) return { providerId: p.id, model: m.name };
   }

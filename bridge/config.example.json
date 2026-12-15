@@ -1,5 +1,5 @@
 {
   "owner_id": 123456789,
-  "model": "sonnet",
+  "model": "default",
   "allowlist": ["example.com"]
 }

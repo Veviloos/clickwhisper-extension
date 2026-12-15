@@ -45,6 +45,8 @@ interface Task {
   startedAt: number;
   steps: number;
   usd: number;
+  /** False for a model whose price is unknown (not Anthropic): its cost is not shown and a cost limit does not apply. */
+  priced: boolean;
   inputTokens: number;
   outputTokens: number;
   lastStep: string;
@@ -152,7 +154,12 @@ async function handle(manager: RunManager, raw: unknown): Promise<void> {
 async function readConfig(): Promise<{ model: string; allowlist: string[] }> {
   const stored = (await chrome.storage.local.get(CONFIG_KEY))[CONFIG_KEY] as
     { model?: string; allowlist?: string[] } | undefined;
-  return { model: stored?.model || 'sonnet', allowlist: stored?.allowlist ?? [] };
+  return { model: stored?.model || 'default', allowlist: stored?.allowlist ?? [] };
+}
+
+/** The task's cost so far in USD, or null when its model's price is unknown. */
+function usdOf(task: Task): number | null {
+  return task.priced ? Number(task.usd.toFixed(4)) : null;
 }
 
 function statusOf(): Outgoing {
@@ -164,7 +171,7 @@ function statusOf(): Outgoing {
     task: current.text.slice(0, 300),
     step: current.lastStep,
     elapsedSec: Math.round((Date.now() - current.startedAt) / 1000),
-    usd: Number(current.usd.toFixed(4)),
+    usd: usdOf(current),
   };
 }
 
@@ -183,9 +190,15 @@ async function startTask(manager: RunManager, m: Record<string, unknown>): Promi
     ? m.allowlist.filter((h): h is string => typeof h === 'string')
     : [...config.allowlist];
   const providers = await providersStorage.get();
-  const ref = pickModel(providers, wanted);
-  if (!ref) return refuse(`No Anthropic model "${wanted.slice(0, 60)}" is set up in Settings → Providers.`);
   const settings = (await settingsStorage.get()) ?? DEFAULT_SETTINGS;
+  const ref = pickModel(providers, wanted, settings.defaultModel);
+  if (!ref) {
+    const names = providers.flatMap(p => p.models.map(m => m.name)).slice(0, 15);
+    return refuse(
+      `No model "${wanted.slice(0, 60)}" is set up in the extension's Settings → Providers.` +
+        (names.length ? ` Set up: ${names.join(', ')}.` : ' None is set up yet.'),
+    );
+  }
   const pair = makePair(ref, settings.reasoning, capabilityOf(providers, ref));
 
   watchDownloads();
@@ -204,6 +217,7 @@ async function startTask(manager: RunManager, m: Record<string, unknown>): Promi
     startedAt: Date.now(),
     steps: 0,
     usd: 0,
+    priced: providers.find(p => p.id === ref.providerId)?.kind === 'anthropic',
     inputTokens: 0,
     outputTokens: 0,
     lastStep: '',
@@ -257,13 +271,13 @@ function stopTask(manager: RunManager, task: Task, reason: string): void {
 
 function addCost(manager: RunManager, task: Task): void {
   const total = [...task.usage.values()].reduce(addUsage, ZERO_USAGE);
-  task.usd = costUsd(task.model, total);
+  if (task.priced) task.usd = costUsd(task.model, total);
   task.inputTokens = total.input;
   task.outputTokens = total.output;
   post({
     type: 'cost',
     id: task.id,
-    usd: Number(task.usd.toFixed(4)),
+    usd: usdOf(task),
     inputTokens: task.inputTokens,
     outputTokens: task.outputTokens,
   });
@@ -387,7 +401,7 @@ async function finish(manager: RunManager, task: Task, status: string, reason?: 
   post({
     type: 'cost',
     id: task.id,
-    usd: Number(task.usd.toFixed(4)),
+    usd: usdOf(task),
     inputTokens: task.inputTokens,
     outputTokens: task.outputTokens,
   });

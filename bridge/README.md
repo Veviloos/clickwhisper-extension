@@ -36,7 +36,7 @@ Runtime layout (created by `install.sh`, all under `$HOME`):
 
 ## Commands (Telegram)
 
-Plain text = new task (one at a time). `/stop`, `/status`, `/model haiku|sonnet|opus`,
+Plain text = new task (one at a time). `/stop`, `/status`, `/model [default|haiku|sonnet|opus|<name>]`,
 `/sites`, `/sites add <host>`, `/sites remove <host>`, `/help`.
 
 ## Security

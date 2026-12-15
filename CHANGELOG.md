@@ -7,6 +7,10 @@ All notable changes to this project are written down here. The format follows
 
 ### Changed
 
+- Telegram tasks work with every provider the extension supports, not only Anthropic. By default they use the model
+  chosen in the extension's settings (`"model": "default"`); `/model` also takes `haiku`, `sonnet`, `opus` or a
+  model's exact name. An unknown name is refused with the list of models that are set up. The dollar cost is shown
+  for Anthropic models only; for the others the bot shows tokens.
 - The bridge now speaks English only: Telegram replies, Yes/No buttons, errors, install and uninstall messages,
   code comments and tests. There is no language setting.
 - `install.sh` asks again (up to 3 times) when the Telegram user ID or the bot token comes back empty, for example

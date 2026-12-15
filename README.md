@@ -44,7 +44,7 @@ before each step it recognises as one that changes something.
         │  chrome.debugger
   web pages
 
-  The extension calls the model (Anthropic) directly with your API key.
+  The extension calls the model directly with your API key (Anthropic, OpenAI, Gemini, …).
 ```
 
 There are two parts:
@@ -72,7 +72,7 @@ What it is built to handle:
 - **Sites are listed.** A task may use only the sites on its allowlist (a host also covers its subdomains). The agent
   asks before it opens any other site. If you say Yes, that site is allowed for the rest of the task.
 - **Limits, if you want them.** By default a task has no time, cost or step limit: you decide. Set them in
-  `config.json` and a task that runs over stops. An Anthropic spend limit in their Console is a good backstop.
+  `config.json` and a task that runs over stops. A spend limit at your model provider is a good backstop.
 - **Page text is data.** Text from pages reaches the model inside marked boundaries, as in Nanobrowser. Text that
   comes back to Telegram is sent as plain text and never run as a command.
 - **No listening port.** The bridge reaches Telegram with outgoing requests only. Chrome and the bridge talk
@@ -100,8 +100,8 @@ Found a hole? See [SECURITY.md](SECURITY.md).
 
 ## Install (macOS)
 
-You need a Mac with Chrome, Node 24 and an Anthropic API key. No admin rights are needed. A step-by-step guide in
-Greek is in [docs/install.el.md](docs/install.el.md).
+You need a Mac with Chrome, Node 24 and an API key for a model (Anthropic, OpenAI, Gemini, …) or a local model. No
+admin rights are needed. A step-by-step guide in Greek is in [docs/install.el.md](docs/install.el.md).
 
 Clone the repository anywhere except `~/clickwhisper` and `~/Downloads/clickwhisper`: the bridge uses those two
 folders for its settings and for the files tasks save. For example `git clone … ~/src/clickwhisper`.
@@ -146,9 +146,9 @@ folders for its settings and for the files tasks save. For example `git clone �
 7. **Load the extension.** In that profile open `chrome://extensions`, turn on Developer mode, click "Load unpacked"
    and pick `extension/dist`. The ID shown must equal `~/clickwhisper/extension-id.txt`. Leave "Allow access to file
    URLs" off.
-8. **Configure the extension.** In its settings add Anthropic with an API key used only for this, and add the models
-   you want (a Haiku, a Sonnet and an Opus model). Allow the Downloads permission when it asks. Without it every
-   bridge task is refused.
+8. **Configure the extension.** In its settings add a provider with an API key used only for this, add the models
+   you want and choose the default one: Telegram tasks use it. Allow the Downloads permission when it asks. Without
+   it every bridge task is refused.
 9. **Check it.**
 
    ```sh
@@ -172,7 +172,7 @@ Any plain message to the bot starts a task. One task runs at a time.
 |---|---|
 | `/stop` | Stops the current task. |
 | `/status` | What is running, the last step, time and cost so far. |
-| `/model haiku\|sonnet\|opus` | The model for the next tasks. |
+| `/model` | Shows the model. `/model default` (the one chosen in the extension), `/model haiku\|sonnet\|opus` or `/model <exact name>` switch it for the next tasks. |
 | `/sites` | Shows the allowlist. |
 | `/sites add <host>` | Adds a site, for example `/sites add example.com`. |
 | `/sites remove <host>` | Removes one. |
@@ -189,21 +189,23 @@ the question whether to send a copy. Then the task's tabs close. Each button wor
 ```json
 {
   "owner_id": 123456789,
-  "model": "sonnet",
+  "model": "default",
   "allowlist": ["example.com"]
 }
 ```
 
 - `owner_id`: your Telegram user ID.
-- `model`: `haiku`, `sonnet` or `opus`. The extension uses the first model of that family you added in its settings.
+- `model`: `default` uses the model chosen in the extension's settings. `haiku`, `sonnet` or `opus` use the first
+  Anthropic model of that family you added there. Any other value must be the exact name of a model you added, of any
+  provider; if it is not there, the task is refused and the bot lists the models that are.
 - `allowlist`: hosts the agent may use without asking. `/sites` changes it from Telegram.
 - `limits` (optional, none by default): for example `"limits": { "maxMinutes": 15, "maxUsd": 1, "maxSteps": 50 }`.
   Set only the ones you want. Ranges: `maxMinutes` 1 to 1440, `maxUsd` 0.01 to 100, `maxSteps` 1 to 1000; the bridge
   refuses to start with a value outside them and tells you which one. Time spent waiting for your answer counts
   toward `maxMinutes`.
 
-`~/clickwhisper/secrets.env` holds `TELEGRAM_BOT_TOKEN=...` and nothing else. The Anthropic key is not stored by the
-bridge; it lives in the extension's settings.
+`~/clickwhisper/secrets.env` holds `TELEGRAM_BOT_TOKEN=...` and nothing else. API keys are not stored by the
+bridge; they live in the extension's settings.
 
 After editing either file by hand, restart the bridge:
 
@@ -211,8 +213,9 @@ After editing either file by hand, restart the bridge:
 launchctl kickstart -k gui/$(id -u)/com.clickwhisper.bridge
 ```
 
-The cost limit uses the price table in `extension/src/extension/anthropic-prices.ts`. Check it against Anthropic's
-pricing page. An unknown model is charged at the most expensive row, so the limit errs on the safe side.
+Cost is counted only for Anthropic models, with the price table in `extension/src/extension/anthropic-prices.ts`
+(check it against Anthropic's pricing page; an unknown Claude model is charged at the most expensive row). For other
+providers the bot shows tokens instead of dollars, and `maxUsd` does not apply: use `maxMinutes` or `maxSteps`.
 
 ## Limitations and roadmap
 
@@ -254,13 +257,14 @@ It has a simple bot API, works on every phone, and lets the bridge use long poll
 listen for incoming connections.
 
 **Which models work?**
-Tasks from Telegram use Anthropic models (Haiku, Sonnet, Opus): the bridge picks them by family and the cost limit
-uses Anthropic's prices. The side panel, which you use in Chrome itself, also works with OpenAI, Google Gemini,
-OpenRouter, Amazon Bedrock, any OpenAI-compatible server and local models (Ollama, LM Studio).
+Every provider the extension supports, from Telegram and from the side panel: Anthropic, OpenAI, Google Gemini,
+OpenRouter, Amazon Bedrock, any OpenAI-compatible server and local models (Ollama, LM Studio). Telegram tasks use the
+model chosen in the extension unless you pick another with `/model`. The dollar cost is shown only for Anthropic
+models; for the others you see the tokens.
 
 **What does it cost?**
-The software is free. You pay Anthropic for the tokens (the tests we ran cost about 5 cents a task). There is no
-limit per task unless you set one.
+The software is free. You pay your model provider for the tokens (our tests with Claude Sonnet cost about 5 cents
+a task). There is no limit per task unless you set one.
 
 **Linux or Windows?**
 Not now. The extension would work; the bridge's install script and paths would need porting.
