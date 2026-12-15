@@ -66,22 +66,27 @@ export function segments(m: Msg): (string | ToolRun)[] {
   let pos = 0;
   for (const t of m.tools ?? []) {
     const at = Math.min(Math.max(t.at, pos), m.text.length);
-    if (at > pos) out.push(withCites(m.text.slice(pos, at), pos, m.cites));
+    const between = m.text.slice(pos, at).trim();
     const prev = out[out.length - 1];
-    // Like the Claude app: uses of the same tool with no text between them show as one block with all their steps.
-    if (at === pos && typeof prev === 'object' && sameTool(prev, t)) out[out.length - 1] = merge(prev, t);
-    else out.push(t);
+    // Like the Claude app: the work of a reply is one line in the chat (its latest step); what the model said
+    // in between ("Now the 2.") goes inside as a step, and a click opens the whole progress.
+    if (typeof prev === 'object' && sameTool(prev, t)) out[out.length - 1] = merge(prev, t, between);
+    else {
+      if (at > pos) out.push(withCites(m.text.slice(pos, at), pos, m.cites));
+      out.push(t);
+    }
     pos = at;
   }
   if (pos < m.text.length) out.push(withCites(m.text.slice(pos), pos, m.cites));
   return out;
 }
 
-const sameTool = (a: ToolRun, b: ToolRun) => !a.kind && !b.kind && (a.title?.t ?? 'Use Chrome') === (b.title?.t ?? 'Use Chrome') && a.title?.name === b.title?.name;
+// Every ordinary tool run of one reply joins one block (searches and artifacts keep their own cards).
+const sameTool = (a: ToolRun, b: ToolRun) => !a.kind && !b.kind;
 const asSteps = (r: ToolRun) => (r.group ? r.steps : [r.task, ...r.steps].filter(Boolean));
-function merge(a: ToolRun, b: ToolRun): ToolRun {
+function merge(a: ToolRun, b: ToolRun, said = ''): ToolRun {
   return {
-    ...a, group: true, task: '', steps: [...asSteps(a), ...asSteps(b)],
+    ...a, group: true, task: '', steps: [...asSteps(a), ...(said ? [said] : []), ...asSteps(b)],
     ask: b.ask ?? a.ask,
     done: b.done && { ...b.done, ok: (a.done?.ok ?? true) && b.done.ok },
   };

@@ -30,18 +30,20 @@ assert.equal(historyText(m), 'Let me look.\n[Use Chrome: weather Berlin → 4°C
 const art = addArtifact({ role: 'assistant', text: 'Here:', at: 0 }, { id: 'p', title: 'Page', type: 'html', content: '<p>' });
 assert.equal(art.tools![0].kind, 'artifact');
 assert.equal(historyText(art), 'Here:\n[artifact "p" (html): Page]\n');
-// Uses of the same tool in a row show as one block; text between them splits blocks.
+// All tool runs of a reply are one block; the text between them goes inside as a step; text after the last stays outside.
 const mac = { t: 'Use the Mac' };
-let g: any = { role: 'assistant', text: '', at: 0 };
+let g: any = { role: 'assistant', text: 'Opening it.', at: 0 };
 g = applyTool(g, { id: 'a', start: 'Open Calculator', title: mac });
 g = applyTool(g, { id: 'a', done: { ok: true, text: '' } });
+g = { ...g, text: g.text + ' Now the 2.' };
 g = applyTool(g, { id: 'b', start: 'Click at 1, 2', title: mac });
 g = applyTool(g, { id: 'b', done: { ok: true, text: '' } });
-g = { ...g, text: 'Done.' };
-g = applyTool(g, { id: 'c', start: 'Take a screenshot', title: mac });
+g = applyTool(g, { id: 'c', start: 'Open page', title: { t: 'Use Chrome' } });
+g = { ...g, text: g.text + ' Done: 342.' };
 const gs = segments(g) as any[];
 assert.equal(gs.length, 3);
-assert.deepEqual(gs[0].steps, ['Open Calculator', 'Click at 1, 2']);
-assert.equal(gs[0].group, true);
-assert.equal(gs[2].task, 'Take a screenshot');
+assert.equal(gs[0], 'Opening it.');
+assert.deepEqual(gs[1].steps, ['Open Calculator', 'Now the 2.', 'Click at 1, 2', 'Open page']);
+assert.equal(gs[1].group, true);
+assert.equal(gs[2].trim(), 'Done: 342.');
 console.log('tools self-check ok');

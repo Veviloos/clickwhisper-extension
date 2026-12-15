@@ -3,6 +3,10 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.4.8
+
+- Like the Claude app: all the tool work of a reply is one line in the chat showing the latest step; what the model says between steps goes inside it, and a click opens the whole progress. Only the final answer stays in the chat.
+
 ## app 0.4.7
 
 - Use the Mac: the app is always brought forward before acting (clicking Allow had put Clickwhisper in front without it noticing).
