@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { deriveKeys, newSyncKey, open, pairingText, parsePairing, seal, SyncClient, checkUrl, type Rec, type SyncState } from './sync-core.ts';
+import { mergeLists, deriveKeys, newSyncKey, open, pairingText, parsePairing, seal, SyncClient, checkUrl, type Rec, type SyncState } from './sync-core.ts';
 // @ts-ignore plain JS module
 import { createServer } from '../../sync/server.mjs';
 
@@ -59,4 +59,14 @@ phone.data.set('chat:2', { k: 'chat:2', v: 'x', t: 300 }); await phone.push();
 for (let i = 0; i < 40 && !mac.data.has('chat:2'); i++) await new Promise((r) => setTimeout(r, 50));
 assert.ok(mac.data.has('chat:2'));
 mac.c.stop(); srv.close();
+// The window's older list does not undo changes from the other device
+{
+  const pending = new Map([['b', { t: 5, deleted: false }], ['c', { t: 9, deleted: true }]]);
+  const cur = [{ id: 'b', updatedAt: 5 }, { id: 'a', updatedAt: 1 }];
+  const out = mergeLists([{ id: 'a', updatedAt: 1 }, { id: 'c', updatedAt: 3 }], cur, pending);
+  assert.deepEqual(out.map((x) => x.id), ['b', 'a']);
+  assert.equal(pending.size, 2, 'the window has neither change yet');
+  mergeLists([{ id: 'b', updatedAt: 5 }], cur, pending);
+  assert.equal(pending.size, 0);
+}
 console.log('sync-core: all checks passed');

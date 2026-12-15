@@ -4,7 +4,7 @@
  */
 import { BrowserWindow, ipcMain } from 'electron';
 import fs from 'node:fs';
-import { checkUrl, deriveKeys, fromB64u, newSyncKey, pairingText, SyncClient, toB64u, type Rec, type SyncState } from './sync-core';
+import { checkUrl, deriveKeys, fromB64u, mergeLists, newSyncKey, pairingText, SyncClient, toB64u, type Rec, type SyncState } from './sync-core';
 
 type Deps = {
   file(name: string): string;
@@ -95,29 +95,10 @@ async function apply(recs: Rec[]) {
   broadcast('sync:changed', win);
 }
 
-/**
- * The window saves its whole list of chats (or projects). Changes from the phone that it has not seen yet are kept:
- * a chat added there stays, one deleted there stays deleted, a newer version wins.
- */
+/** The window saves its whole list of chats (or projects); changes from the phone it has not seen yet are kept (see sync-core). */
 export function mergeList(l: List, incoming: any[]): any[] {
-  const p = pending[l];
-  if (!p.size) return incoming;
-  const cur = new Map<string, any>((d.readData()[l] ?? []).map((x: any) => [x.id, x]));
-  const out: any[] = [];
-  const seen = new Set<string>();
-  for (const x of incoming) {
-    seen.add(x.id);
-    const pr = p.get(x.id);
-    if (pr?.deleted && pr.t >= (Number(x.updatedAt) || 0)) continue;
-    const c = cur.get(x.id);
-    out.push(pr && !pr.deleted && c && (Number(c.updatedAt) || 0) > (Number(x.updatedAt) || 0) ? c : x);
-    if (pr && !pr.deleted && (Number(x.updatedAt) || 0) >= pr.t) p.delete(x.id); // the window has it now
-  }
-  for (const [id, pr] of p) {
-    if (pr.deleted) { if (!seen.has(id)) p.delete(id); continue; }
-    if (!seen.has(id) && cur.has(id)) out.unshift(cur.get(id));
-  }
-  return out;
+  if (!pending[l].size) return incoming;
+  return mergeLists(incoming, d.readData()[l] ?? [], pending[l]);
 }
 
 async function begin() {

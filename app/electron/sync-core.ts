@@ -62,7 +62,7 @@ export async function hashOf(v: unknown) {
 
 /** What the QR code carries: the server and the sync key. */
 export const pairingText = (url: string, raw: Uint8Array<ArrayBuffer>) => `clickwhisper-sync:${JSON.stringify({ u: url, k: toB64u(raw) })}`;
-export function parsePairing(text: string): { url: string; raw: Uint8Array } {
+export function parsePairing(text: string): { url: string; raw: Uint8Array<ArrayBuffer> } {
   const m = /^clickwhisper-sync:(.+)$/s.exec(text.trim());
   const j = m ? JSON.parse(m[1]) : null;
   const url = checkUrl(String(j?.u ?? ''));
@@ -76,6 +76,31 @@ export function checkUrl(u: string) {
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) throw new Error('The sync address must start with https://');
   return url.origin;
+}
+
+/**
+ * The window saves its whole list of chats (or projects) while changes from the other device may have arrived since it
+ * last looked. `pending` holds those (id → time, deleted). Kept: a chat added there, one deleted there, a newer version.
+ * Entries the window has caught up with are removed from `pending`.
+ */
+export function mergeLists<T extends { id: string; updatedAt?: number }>(incoming: T[], current: T[], pending: Map<string, { t: number; deleted: boolean }>): T[] {
+  const cur = new Map(current.map((x) => [x.id, x]));
+  const out: T[] = [];
+  const seen = new Set<string>();
+  const time = (x?: T) => Number(x?.updatedAt) || 0;
+  for (const x of incoming) {
+    seen.add(x.id);
+    const pr = pending.get(x.id);
+    if (pr?.deleted && pr.t >= time(x)) continue;
+    const c = cur.get(x.id);
+    out.push(pr && !pr.deleted && c && time(c) > time(x) ? c : x);
+    if (pr && !pr.deleted && time(x) >= pr.t) pending.delete(x.id); // the window has it now
+  }
+  for (const [id, pr] of pending) {
+    if (pr.deleted) { if (!seen.has(id)) pending.delete(id); continue; }
+    if (!seen.has(id) && cur.has(id)) out.unshift(cur.get(id)!);
+  }
+  return out;
 }
 
 type Opts = {

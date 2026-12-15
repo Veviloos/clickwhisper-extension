@@ -42,6 +42,8 @@ export type ChatEvent = { text?: string; done?: boolean; stopped?: boolean; erro
 declare global {
   interface Window {
     api: {
+      /** 'mac' (Electron) or 'android' (src/mobile/api.ts). */
+      platform: 'mac' | 'android';
       load(): Promise<{ chats: Chat[]; projects: Project[]; settings: Partial<Settings>; screenshot: boolean }>;
       save(key: 'chats' | 'projects' | 'settings', value: unknown): Promise<void>;
       providers(): Promise<Provider[]>;

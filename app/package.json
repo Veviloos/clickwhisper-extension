@@ -1,14 +1,19 @@
 {
   "name": "clickwhisper",
   "productName": "Clickwhisper",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "main": "dist-electron/main.js",
   "scripts": {
     "build": "node --no-warnings src/history.test.mts && node --no-warnings src/tools.test.mts && node --no-warnings src/i18n.test.mts && node --no-warnings electron/providers.test.mts && node --no-warnings electron/tools/code-lib.test.mts && node --no-warnings electron/tools/mac-lib.test.mts && node --no-warnings electron/tools/connectors-lib.test.mts && node --no-warnings electron/tools/skills-lib.test.mts && node --no-warnings electron/sync-core.test.mts && node scripts/make-icon.mjs && node scripts/vendor.mjs && tsc -p tsconfig.electron.json && tsc -p tsconfig.json && vite build",
-    "package": "npm run build && electron-packager . Clickwhisper --platform=darwin --arch=arm64 --icon=build/icon.icns --extend-info=scripts/extend-info.plist --app-bundle-id=app.clickwhisper.desktop --out=release --overwrite --asar --ignore=\"^/(src|electron|scripts|shots|release|build|index\\.html|tsconfig.*|vite\\.config\\..*)($|/)\""
+    "android": "bash scripts/android.sh",
+    "package": "npm run build && electron-packager . Clickwhisper --platform=darwin --arch=arm64 --icon=build/icon.icns --extend-info=scripts/extend-info.plist --app-bundle-id=app.clickwhisper.desktop --out=release --overwrite --asar --ignore=\"^/(src|electron|scripts|shots|release|build|android|capacitor\\.config\\.json|index\\.html|tsconfig.*|vite\\.config\\..*)($|/)\""
   },
   "devDependencies": {
+    "@capacitor-mlkit/barcode-scanning": "^9.0.0",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
     "@electron/packager": "^20.3.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

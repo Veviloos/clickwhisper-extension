@@ -58,7 +58,7 @@ export function SettingsModal(p: {
       <div className="modal" role="dialog" aria-label={t('Settings')}>
         <nav className="modal-nav">
           <h2>{t('Settings')}</h2>
-          {(['general', 'appearance', 'providers', 'code', 'memory', 'sync', 'data'] as const).map((x) => (
+          {(['general', 'appearance', 'providers', 'code', 'memory', 'sync', 'data'] as const).filter((x) => x !== 'code' || window.api.platform === 'mac').map((x) => (
             <button key={x} className={'nav-item' + (tab === x ? ' active' : '')} onClick={() => setTab(x)}>{t(x[0].toUpperCase() + x.slice(1))}</button>
           ))}
           <div className="version">Clickwhisper {version}</div>
@@ -133,7 +133,7 @@ export function SettingsModal(p: {
           {tab === 'data' && (
             <>
               <h3>{t('Data')}</h3>
-              <p className="muted">{t('Your chats and projects are stored on this Mac (and on your sync server, encrypted, if Sync is on). You have {name}.', { name: count(p.chatCount, '1 chat', '{n} chats') + t(' and ') + count(p.projectCount, '1 project', '{n} projects') })}</p>
+              <p className="muted">{t(window.api.platform === 'mac' ? 'Your chats and projects are stored on this Mac (and on your sync server, encrypted, if Sync is on). You have {name}.' : 'Your chats and projects are stored on this phone (and on your sync server, encrypted, if Sync is on). You have {name}.', { name: count(p.chatCount, '1 chat', '{n} chats') + t(' and ') + count(p.projectCount, '1 project', '{n} projects') })}</p>
               <button className="btn danger" disabled={!p.chatCount}
                 onClick={() => confirmIt(t('Delete all chats? Projects stay. This can’t be undone.'), t('Delete')) && p.onClearAll()}>{t('Delete all chats')}</button>
             </>

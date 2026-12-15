@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('api', {
+  platform: 'mac',
   load: () => ipcRenderer.invoke('store:load'),
   save: (key: string, value: unknown) => ipcRenderer.invoke('store:save', key, value),
   providers: () => ipcRenderer.invoke('providers:get'),

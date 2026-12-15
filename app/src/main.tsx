@@ -6,4 +6,6 @@ import './styles.css';
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => e.preventDefault());
 
-createRoot(document.getElementById('root')!).render(<App />);
+// On Android there is no Electron preload: the phone's own api (src/mobile/api.ts) takes its place.
+(window.api ? Promise.resolve() : import('./mobile/api').then(() => document.documentElement.classList.add('android')))
+  .then(() => createRoot(document.getElementById('root')!).render(<App />));

@@ -53,7 +53,9 @@ export default function App() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [view, setView] = useState<View>('chat');
   const [settingsTab, setSettingsTab] = useState<Tab | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const android = window.api.platform === 'android';
+  // On the phone the sidebar is a drawer over the chat: closed at the start and after each choice.
+  const [collapsed, setCollapsed] = useState(android);
   const [draftModel, setDraftModel] = useState<string | null>(null);
   const [draftFolder, setDraftFolder] = useState<string | undefined>(undefined);
   const [draftMode, setDraftMode] = useState<Mode>('auto');
@@ -312,8 +314,9 @@ export default function App() {
 
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '')}>
+      {!collapsed && android && <div className="drawer-backdrop" onClick={() => setCollapsed(true)} />}
       {!collapsed && (
-        <Sidebar chats={shown} currentId={view === 'chat' ? currentId : null} view={view} name={settings.name === 'You' ? t('You') : settings.name}
+        <Sidebar android={android} onPicked={() => { if (android) setCollapsed(true); }} chats={shown} currentId={view === 'chat' ? currentId : null} view={view} name={settings.name === 'You' ? t('You') : settings.name}
           surface={surface} onSurface={switchSurface} toggle={toggle} onNew={newChat} onOpen={openChat} onHistory={() => setView('history')} onProjects={() => setView('projects')} onPlugins={() => setView('plugins')}
           onLibrary={() => setView('library')} onRename={renameChat} onDelete={deleteChat} onPin={pinChat} renaming={renaming} setRenaming={setRenaming} onSettings={() => openSettings()} />
       )}
@@ -435,6 +438,8 @@ function Sidebar(p: {
   onNew(): void; onOpen(id: string): void; onHistory(): void; onProjects(): void; onPlugins(): void; onLibrary(): void;
   onRename(id: string, t: string): void; onDelete(id: string): void; onPin(id: string): void; onSettings(): void;
   renaming: string | null; setRenaming(id: string | null): void;
+  /** The phone: no Code and no Plugins (they need the Mac); onPicked closes the drawer after a choice. */
+  android?: boolean; onPicked?(): void;
 }) {
   // Like the Claude app: pinned chats first, then the rest as "Recents".
   const sorted = [...p.chats].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -445,13 +450,16 @@ function Sidebar(p: {
   );
   const code = p.surface === 'code';
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" onClick={(e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (b && !b.closest('.row-actions, .menu, .side-top, .chat-row.editing')) p.onPicked?.();
+    }}>
       <div className="side-top drag">
         {p.toggle}
-        <div className="surface-switch nodrag" role="radiogroup" aria-label={t('Mode')}>
+        {!p.android && <div className="surface-switch nodrag" role="radiogroup" aria-label={t('Mode')}>
           <button role="radio" aria-checked={!code} className={!code ? 'on' : ''} onClick={() => p.onSurface('chat')} title={t('Chat')} aria-label={t('Chat')}><Icon d={I.chats} size={16} /></button>
           <button role="radio" aria-checked={code} className={code ? 'on' : ''} onClick={() => p.onSurface('code')} title={t('Code')} aria-label={t('Code')}><Icon d={I.code} size={16} /></button>
-        </div>
+        </div>}
       </div>
       <div className="brand">
         <img className="wm-dark" src={wordmarkDark} alt="Clickwhisper" />
@@ -461,7 +469,7 @@ function Sidebar(p: {
       <button className={'side-item' + (p.view === 'history' ? ' active' : '')} onClick={p.onHistory}><Icon d={I.search} />{t('Search')}</button>
       <button className={'side-item' + (p.view === 'projects' || p.view === 'project' ? ' active' : '')} onClick={p.onProjects}><Icon d={I.folder} />{t('Projects')}</button>
       <button className={'side-item' + (p.view === 'library' ? ' active' : '')} onClick={p.onLibrary}><Icon d={I.library} />{t('Your library')}</button>
-      <button className={'side-item' + (p.view === 'plugins' ? ' active' : '')} onClick={p.onPlugins}><Icon d={I.plug} />{t('Plugins')}</button>
+      {!p.android && <button className={'side-item' + (p.view === 'plugins' ? ' active' : '')} onClick={p.onPlugins}><Icon d={I.plug} />{t('Plugins')}</button>}
       <div className="side-list">
         {pinned.length > 0 && <><div className="group-label">{t('Pinned')}</div>{pinned.map(row)}</>}
         {recents.length > 0 && <><div className="group-label">{t('Recents')}</div>{recents.map(row)}</>}
@@ -765,8 +773,8 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, code, chat }
                   <div className="menu plus-menu">
                     {menu === 'plus' && chat ? (
                       <>
-                        <button className="menu-item" onClick={() => { close(); fileInput.current?.click(); }}><span className="mi"><Icon d={I.upload} size={16} />{t('Upload')}</span><span className="muted">⌘U</span></button>
-                        <button className="menu-item" onClick={() => { close(); chat.onPlugins(); }}><span className="mi"><Icon d={I.plug} size={16} />{t('Plugins')}</span><Icon d={I.right} size={14} /></button>
+                        <button className="menu-item" onClick={() => { close(); fileInput.current?.click(); }}><span className="mi"><Icon d={I.upload} size={16} />{t('Upload')}</span>{window.api.platform === 'mac' && <span className="muted">⌘U</span>}</button>
+                        {window.api.platform === 'mac' && <button className="menu-item" onClick={() => { close(); chat.onPlugins(); }}><span className="mi"><Icon d={I.plug} size={16} />{t('Plugins')}</span><Icon d={I.right} size={14} /></button>}
                         <button className="menu-item" role="menuitemcheckbox" aria-checked={!!memoryOn} disabled={memoryOn === null}
                           onClick={() => window.api.invoke('memory:setOn', !memoryOn).then(() => setMemoryOn(!memoryOn))}>
                           <span className="mi"><Icon d={I.brain} size={16} />{t('Memory')}</span>{memoryOn && <span className="tick"><Icon d={I.check} /></span>}

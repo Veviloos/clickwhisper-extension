@@ -427,3 +427,22 @@ input, textarea { font: inherit; color: inherit; }
 /* Settings → Sync */
 .qr { display: block; width: 220px; height: 220px; border-radius: 12px; margin: 4px 0 16px; }
 .sync-actions { margin-top: 8px; }
+
+.sync-paste { margin-top: 12px; }
+
+/* Android: the same window on a phone. The sidebar is a drawer over the chat; the safe areas keep clear of the
+   status bar and the gesture bar; no window dragging. */
+.android body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.android .drag { -webkit-app-region: none; }
+.android .sidebar { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; width: min(86vw, 340px); padding-top: env(safe-area-inset-top); padding-bottom: calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 0 40px rgba(0,0,0,.35); }
+.android .drawer-backdrop { position: fixed; inset: 0; z-index: 39; background: rgba(0,0,0,.45); }
+.android .collapsed .topbar, .android .topbar { padding-left: 8px; padding-right: 8px; }
+.android .side-item, .android .side-list button { min-height: 44px; }
+.android .modal { width: 100vw; height: 100%; border-radius: 0; border: 0; flex-direction: column; padding-top: env(safe-area-inset-top); }
+.android .modal-nav { width: auto; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; padding: 10px 52px 10px 10px; border-right: 0; border-bottom: 1px solid var(--border); flex: none; }
+.android .modal-nav h2, .android .modal-nav .version { display: none; }
+.android .modal-nav .nav-item { white-space: nowrap; flex: none; }
+.android .modal-body { padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+.android .modal-body .close { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 6px; z-index: 2; background: var(--side); border-radius: 50%; box-shadow: -8px 0 12px var(--side); }
+.android .artifact-panel { position: fixed; inset: 0; z-index: 45; width: 100vw; }
+.android textarea, .android input, .android select { font-size: 16px; }

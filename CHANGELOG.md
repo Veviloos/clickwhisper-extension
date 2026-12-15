@@ -3,6 +3,14 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.11.0 — Clickwhisper for Android
+
+- New: the Android app (`npm run android`, Capacitor). The same window as on the Mac, made for a phone: the sidebar is a drawer, Settings fill the screen.
+- Pairs with the Mac by scanning the QR code in the Mac's Settings → Sync (or pasting the code), then keeps chats, projects, memory, settings, provider addresses and API keys in step. A new phone takes everything from the server before it sends anything, so it never overwrites the Mac's keys.
+- Chats go straight from the phone to the model provider. Tools on the phone: memory, artifacts, Anthropic web search. Chrome, using the Mac and Code need the Mac (coming).
+- API keys and the sync key on the phone are encrypted with a key the app cannot hand out (WebCrypto, non-extractable).
+- The Mac package leaves the Android files out.
+
 ## app 0.10.0
 
 - Sync (Settings → Sync): chats, projects, memory, settings, provider addresses and API keys stay the same on the Mac and in Clickwhisper for Android, through your own sync server (`sync/`). Encrypted end to end (AES-256-GCM); the server sees only random ids and encrypted bytes. Newest change wins, per chat and per project. A QR code adds the phone.
