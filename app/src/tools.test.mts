@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { addArtifact, addCite, applyTool, historyText, segments, withCites } from './tools.ts';
+import { summary, addArtifact, addCite, applyTool, historyText, segments, withCites } from './tools.ts';
 
 let m: any = { role: 'assistant', text: 'Let me look.', at: 0 };
 m = applyTool(m, { id: 'r1', start: 'weather Berlin' });
@@ -46,4 +46,7 @@ assert.equal(gs[0], 'Opening it.');
 assert.deepEqual(gs[1].steps, ['Open Calculator', 'Now the 2.', 'Click at 1, 2', 'Open page']);
 assert.equal(gs[1].group, true);
 assert.equal(gs[2].trim(), 'Done: 342.');
+assert.deepEqual(gs[1].titles.map((x: any) => x.t), ['Use the Mac', 'Use the Mac', 'Use Chrome']);
+assert.equal(summary([{ t: 'Run command' }, { t: 'Run command' }, { t: 'Read {name}', name: 'a' }, { t: 'Use {name}', name: 'Slack' }]), 'Ran 2 commands, read 1 file, used Slack');
+assert.equal(summary([]), '');
 console.log('tools self-check ok');

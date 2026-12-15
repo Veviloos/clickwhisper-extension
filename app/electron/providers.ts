@@ -41,7 +41,8 @@ export type ToolOut = { text: string; image?: { mime: string; data: string } };
  * tools: the app's tools offered to the model. extra: native messages from earlier tool rounds of this reply
  * (see toolTurn), sent after the turns. search: Anthropic's own web search.
  */
-export function chatRequest(c: Conn, model: string, system: string, turns: Turn[], tools: ToolSpec[] = [], extra: unknown[] = [], search = false) {
+/** effort: Anthropic's output_config.effort (low, medium, high…); left out, the model's own default applies. */
+export function chatRequest(c: Conn, model: string, system: string, turns: Turn[], tools: ToolSpec[] = [], extra: unknown[] = [], search = false, effort?: string) {
   let body: unknown;
   if (c.id === 'anthropic') {
     const messages = turns.map((t) => ({
@@ -55,6 +56,7 @@ export function chatRequest(c: Conn, model: string, system: string, turns: Turn[
     }));
     body = {
       model, max_tokens: 8192, stream: true, ...(system ? { system } : {}), messages: [...messages, ...extra],
+      ...(effort ? { output_config: { effort } } : {}),
       ...(tools.length || search ? { tools: [
         ...tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })),
         // Anthropic runs the search itself and streams the results back in the same reply.

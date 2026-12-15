@@ -3,6 +3,19 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.9.0
+
+Chat works like the Claude app:
+- The sidebar has New, Search, Projects, Your library, Plugins, then Pinned and Recents. Each chat has a "···" menu (pin, rename, delete), in the sidebar and next to the title.
+- "+" in the message box: Upload (⌘U), Plugins and Memory on or off.
+- Under the box: the project for a new chat on the left; the model and the permission mode on the right.
+- The model menu shows the main Claude models with what each is for, Effort (low, medium, high; sent to Anthropic as output_config.effort) and More models.
+- Permission mode in Chat: Manual (asks first) or Auto (default: a quick check by the model lets safe actions through and asks for the rest).
+- Under a reply: copy, read aloud and retry.
+- A reply's tool work shows the step running and how long it has taken; when done, a summary such as "Ran 2 commands, read 1 file".
+- The start page shows your recent artifacts; Your library lists all of them.
+- Fixed: the sidebar's rename and delete buttons showed all the time.
+
 ## app 0.8.1
 
 - Found while testing on a Mac: ⌘U in Code now opens "Add files or photos", as the "+" menu shows.

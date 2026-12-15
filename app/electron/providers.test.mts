@@ -24,6 +24,9 @@ assert.equal(a.url, 'https://x/v1/messages');
 assert.equal(ab.system, 'be kind');
 assert.deepEqual(ab.messages[0].content.map((c: any) => c.type), ['image', 'text', 'text']);
 
+// Effort goes to Anthropic as output_config.effort, and only when chosen.
+assert.deepEqual(JSON.parse(chatRequest({ id: 'anthropic', base: 'https://x/v1', key: 'k' }, 'm', '', [{ role: 'user', content: 'hi' }], [], [], false, 'low').init.body).output_config, { effort: 'low' });
+assert.equal(JSON.parse(a.init.body).output_config, undefined);
 const o = chatRequest({ id: 'ollama', base: 'http://localhost:11434' }, 'llava', 'sys', [{ role: 'user', content: 'hi', attachments: [img] }]);
 const ob = JSON.parse(o.init.body);
 assert.equal(o.url, 'http://localhost:11434/v1/chat/completions');

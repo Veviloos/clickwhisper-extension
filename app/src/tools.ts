@@ -7,7 +7,7 @@ export const label = (l?: Label) => (l ? tr(l.t, { name: l.name }) : '');
 export function applyTool(m: Msg, ev: ToolEvent): Msg {
   const tools = m.tools ?? [];
   if (ev.start !== undefined) {
-    return { ...m, tools: [...tools, { id: ev.id, task: ev.start, at: m.text.length, steps: [], ...(ev.kind ? { kind: ev.kind } : {}), ...(ev.title ? { title: ev.title } : {}) }] };
+    return { ...m, tools: [...tools, { id: ev.id, task: ev.start, at: m.text.length, steps: [], t0: Date.now(), ...(ev.kind ? { kind: ev.kind } : {}), ...(ev.title ? { title: ev.title } : {}) }] };
   }
   return {
     ...m,
@@ -90,8 +90,28 @@ const asSteps = (r: ToolRun) => (r.group ? r.steps : [r.task, ...r.steps].filter
 function merge(a: ToolRun, b: ToolRun, said = ''): ToolRun {
   return {
     ...a, group: true, task: '', steps: [...asSteps(a), ...(said ? [said] : []), ...asSteps(b)],
+    titles: [...(a.titles ?? (a.title ? [a.title] : [])), ...(b.title ? [b.title] : [])],
     ask: b.ask ?? a.ask,
     // Like Claude: a failed step on the way (then fixed) does not mark the whole work as failed; the last step decides.
     done: b.done,
   };
+}
+
+/** Like the Claude app's finished work line: "Ran 2 commands, read 3 files". */
+export function summary(titles: Label[]): string {
+  const n = (k: string) => titles.filter((x) => x.t === k).length;
+  const many = (c: number, one: string, more: string) => (c ? tr(c === 1 ? one : more, { n: c }) : '');
+  const parts = [
+    many(n('Run command'), 'ran 1 command', 'ran {n} commands'),
+    many(n('Read {name}'), 'read 1 file', 'read {n} files'),
+    many(n('Edit {name}') + n('Write {name}'), 'changed 1 file', 'changed {n} files'),
+    n('List files') + n('Search files') ? tr('looked through files') : '',
+    n('Use Chrome') ? tr('used Chrome') : '',
+    n('Use the Mac') ? tr('used the Mac') : '',
+    many(titles.filter((x) => x.t === 'Agent: {name}').length, 'ran 1 helper', 'ran {n} helpers'),
+    n('Read a skill') ? tr('read a skill') : '',
+    ...[...new Set(titles.filter((x) => x.t === 'Use {name}').map((x) => x.name))].map((name) => tr('used {name}', { name })),
+  ].filter(Boolean);
+  const s = parts.join(', ');
+  return s ? s[0].toUpperCase() + s.slice(1) : '';
 }

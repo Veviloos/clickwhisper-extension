@@ -397,3 +397,24 @@ input, textarea { font: inherit; color: inherit; }
 .toggle-row input { margin-top: 3px; }
 .folder-list { display: flex; flex-direction: column; gap: 6px; }
 .folder-list div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; font: 13px ui-monospace, Menlo, monospace; }
+/* Chat like the Claude app: model menu with effort, mode, row hint, chat menu, library */
+.code-row-gap ~ .picker .menu { left: auto; right: 0; }
+.picker-btn .effort { font-weight: 450; opacity: 0.75; margin-left: 5px; }
+.menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+.model-menu, .mode-menu { width: 300px; }
+.row-hint { color: var(--muted); font-size: 12px; padding-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-menu .menu.down { bottom: auto; top: calc(100% + 4px); right: 0; left: auto; width: 180px; }
+.topbar .chat-menu .menu.down { left: 0; right: auto; }
+.menu-item.danger { color: var(--danger); }
+.icon-btn.on { color: var(--accent); }
+.recent-art { width: min(680px, 100%); margin-top: 18px; }
+.recent-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; }
+.art-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.art-grid.wide { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); margin-top: 14px; }
+.art-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--elev2); text-align: left; }
+.art-card:hover { border-color: var(--muted); }
+.art-thumb { width: 100%; height: 86px; border-radius: 8px; background: var(--elev); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--muted); }
+.art-name { font-weight: 550; font-size: 13px; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The sidebar's row actions show on hover only (the Plugins page's .row-actions rule is for its switches). */
+.side-list .row-actions { display: none; }
+.side-list .row:hover .row-actions, .side-list .row:focus-within .row-actions, .side-list .row.active .row-actions { display: flex; }
