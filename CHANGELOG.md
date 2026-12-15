@@ -3,6 +3,15 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.7.0
+
+Like Claude Code, when you work in a folder:
+- File changes show as a coloured diff (added lines green, removed red), both when Clickwhisper asks to change a file and in the finished steps.
+- Three modes beside the folder (Shift+Tab switches them): Ask before edits, Accept edits, and Plan mode. In Plan mode the model only reads and writes a plan; you approve it, and can let it accept edits for the rest.
+- A live task list under the reply shows what is done, being done and left.
+- A CLAUDE.md (or AGENTS.md) in the folder is read as instructions.
+- The model can hand read-only research to helper agents, several at once.
+
 ## app 0.6.2
 
 - Like the Claude app: a Plugins page in the sidebar holds your plugins, skills and connectors, with a filter (All, Plugins, Skills, Connectors). They are no longer in Settings.

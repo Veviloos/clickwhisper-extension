@@ -95,6 +95,9 @@ const EL: Record<string, string> = {
   'From GitHub': 'Από GitHub', 'From a file or folder': 'Από αρχείο ή φάκελο', 'Install': 'Εγκατάσταση', 'Installing…': 'Εγκατάσταση…',
   '1 skill': '1 skill', '{n} skills': '{n} skills', '1 command': '1 εντολή', '{n} commands': '{n} εντολές', '1 connector': '1 connector', '{n} connectors': '{n} connectors',
   'Read a skill': 'Ανάγνωση skill', 'Commands': 'Εντολές', 'Skill': 'Skill', 'from plugin {name}': 'από το plugin {name}',
+  'Changed {name}': 'Αλλαγή {name}', 'Tasks': 'Εργασίες', 'Mode': 'Λειτουργία', 'Ask before edits': 'Ρώτα πριν από αλλαγές', 'Accept edits': 'Αποδοχή αλλαγών', 'Plan mode': 'Σχέδιο πρώτα',
+  'Update tasks': 'Ενημέρωση εργασιών', 'Agent: {name}': 'Βοηθός: {name}', 'Carry out this plan?': 'Να εκτελεστεί αυτό το σχέδιο;',
+  'Yes, and accept edits automatically': 'Ναι, και αποδοχή αλλαγών αυτόματα',
 };
 
 export function t(s: string, v: { name?: string; n?: number } = {}) {
@@ -120,6 +123,12 @@ export function step(s: string): string {
   if (m) return `Πληκτρολόγηση «${m[1]}»${inApp(m[2])}`;
   m = /^Press (\S+)(?: in (.+))?$/.exec(s);
   if (m) return `Πλήκτρο ${m[1]}${inApp(m[2])}`;
+  m = /^(Created|Replaced) (.+) \((\d+) lines\)$/.exec(s);
+  if (m) return `${m[1] === 'Created' ? 'Δημιουργία' : 'Αντικατάσταση'} ${m[2]} (${m[3]} γραμμές)`;
+  m = /^Edited (.+) \(\+(\d+) −(\d+)\)$/.exec(s);
+  if (m) return `Αλλαγή ${m[1]} (+${m[2]} −${m[3]})`;
+  m = /^Ran (.+) → exit (\d+)$/.exec(s);
+  if (m) return `Εκτέλεση ${m[1]} → κωδικός ${m[2]}`;
   m = /^Open (.+)$/.exec(s);
   if (m) return `Άνοιγμα ${m[1]}`;
   return s;

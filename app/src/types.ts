@@ -1,6 +1,9 @@
 export type Attachment = { name: string; kind: 'image' | 'text'; mime: string; data: string };
 /** error: why the reply failed (older versions stored `true` with the message in text). */
-export type Msg = { role: 'user' | 'assistant'; text: string; at: number; attachments?: Attachment[]; streaming?: boolean; stopped?: boolean; error?: string | boolean; tools?: ToolRun[]; cites?: Cite[] };
+export type Msg = { role: 'user' | 'assistant'; text: string; at: number; attachments?: Attachment[]; streaming?: boolean; stopped?: boolean; error?: string | boolean; tools?: ToolRun[]; cites?: Cite[]; todos?: Todo[] };
+export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' };
+/** Like Claude Code: ask before edits, accept edits, or plan first. */
+export type Mode = 'ask' | 'edits' | 'plan';
 /** Sources backing the text just before `at` (an offset in the reply's text), shown as a chip there. */
 export type Cite = { at: number; sources: Source[] };
 export type Source = { url: string; title: string };
@@ -23,13 +26,13 @@ export type ToolEvent = {
 };
 /** model is "provider:modelId", e.g. "openai:gpt-5" or "demo:sample". */
 /** folder: the folder this chat works in (Code), chosen by the person. */
-export type Chat = { id: string; title: string; model: string; createdAt: number; updatedAt: number; messages: Msg[]; projectId?: string; folder?: string };
+export type Chat = { id: string; title: string; model: string; createdAt: number; updatedAt: number; messages: Msg[]; projectId?: string; folder?: string; mode?: Mode };
 export type Project = { id: string; name: string; instructions: string; files: { name: string; text: string }[]; createdAt: number; updatedAt: number };
 export type Theme = 'system' | 'light' | 'dark';
 export type Settings = { name: string; theme: Theme; defaultModel: string; language: 'en' | 'el' };
 export type Model = { provider: string; id: string; name: string };
 export type Provider = { id: string; name: string; base: string; needsKey: boolean; needsUrl: boolean; url: string; hasKey: boolean; configured: boolean };
-export type ChatEvent = { text?: string; done?: boolean; stopped?: boolean; error?: string; tool?: ToolEvent; cite?: Source[]; artifact?: Artifact };
+export type ChatEvent = { text?: string; done?: boolean; stopped?: boolean; error?: string; tool?: ToolEvent; cite?: Source[]; artifact?: Artifact; todos?: Todo[]; mode?: Mode };
 
 declare global {
   interface Window {
@@ -39,7 +42,7 @@ declare global {
       providers(): Promise<Provider[]>;
       setProvider(id: string, patch: { key?: string | null; url?: string | null }): Promise<void>;
       models(): Promise<{ models: Model[]; errors: Record<string, string> }>;
-      start(reqId: string, req: { model: string; system: string; chatId: string; folder?: string; turns: { role: Msg['role']; content: string; attachments?: Attachment[] }[] }): Promise<void>;
+      start(reqId: string, req: { model: string; system: string; chatId: string; folder?: string; mode?: Mode; turns: { role: Msg['role']; content: string; attachments?: Attachment[] }[] }): Promise<void>;
       stop(reqId: string): Promise<void>;
       answer(tok: string, answer: 'once' | 'always' | 'deny'): Promise<void>;
       invoke(channel: string, ...args: unknown[]): Promise<any>;

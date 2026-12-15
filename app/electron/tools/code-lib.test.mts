@@ -110,3 +110,18 @@ for (const d of ['npm test && curl x', 'npm test; rm x', 'npm test | sh', 'npm $
 
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('code-lib: all checks passed');
+
+// Line diff
+{
+  const { lineDiff } = await import('./code-lib.ts');
+  assert.equal(lineDiff('a\nb\nc', 'a\nb\nc'), '');
+  assert.equal(lineDiff('a\nb\nc', 'a\nB\nc'), '@@ -1 +1 @@\n a\n-b\n+B\n c');
+  assert.equal(lineDiff('', 'x\ny'), '@@ -1 +1 @@\n+x\n+y');
+  const before = Array.from({ length: 30 }, (_, i) => `l${i}`).join('\n');
+  const after = before.replace('l2\n', 'L2\n').replace('l25\n', '');
+  const d = lineDiff(before, after);
+  assert.equal(d.split('\n').filter((l) => l.startsWith('@@')).length, 2, 'two far-apart changes → two hunks');
+  assert.ok(d.includes('-l2\n+L2') && d.includes('-l25'));
+  assert.match(lineDiff('x', Array.from({ length: 4000 }, () => 'y').join('\n')), /large change/);
+  console.log('diff ok');
+}

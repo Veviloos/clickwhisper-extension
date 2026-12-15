@@ -15,8 +15,16 @@ export type ToolResult = {
 export type Answer = 'once' | 'always' | 'deny';
 export type Ask = { title: Label; text?: string; always?: Label };
 
+/** How edits are handled, like Claude Code: ask first, accept edits, or plan (read only until a plan is approved). */
+export type Mode = 'ask' | 'edits' | 'plan';
+
 export type Ctx = {
   chatId: string;
+  mode: Mode;
+  /** Changes the chat's mode (e.g. after a plan is approved); the window follows. */
+  setMode(m: Mode): void;
+  /** Runs a helper agent with read-only tools on a task and returns its report. */
+  subagent(task: string): Promise<string>;
   /** The folder this chat works in (Code), if any. Absolute and existing. */
   folder?: string;
   signal: AbortSignal;
@@ -40,7 +48,7 @@ export type ToolDef = {
   /** Extra instructions for the system prompt while the tool is offered. */
   note?: string;
   /** Hidden from the chat when false (e.g. no folder chosen). Default: shown. */
-  available?(ctx: { chatId: string; folder?: string }): boolean;
+  available?(ctx: { chatId: string; folder?: string; mode: Mode }): boolean;
   /** Run without a block in the chat (e.g. memory and artifacts show their own way). */
   quiet?: boolean;
   run(args: any, ctx: Ctx): Promise<ToolResult>;

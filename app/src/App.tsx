@@ -7,7 +7,7 @@ import { ArtifactPanel } from './Artifacts';
 import { ProjectPage, ProjectsList, systemFor } from './Projects';
 import { PluginsPage } from './Skills';
 import { modelKey, SettingsModal, type Tab } from './Settings';
-import type { Artifact, Attachment, Chat, Model, Msg, Project, Provider, Settings, ToolRun } from './types';
+import type { Artifact, Attachment, Chat, Mode, Model, Msg, Project, Provider, Settings, Todo, ToolRun } from './types';
 import { ago, AttachmentChip, Icon, I, Mark } from './ui';
 import { count, setLang, step, t } from './i18n';
 import wordmarkDark from './brand/wordmark-dark.svg';
@@ -60,6 +60,7 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [draftModel, setDraftModel] = useState<string | null>(null);
   const [draftFolder, setDraftFolder] = useState<string | undefined>(undefined);
+  const [draftMode, setDraftMode] = useState<Mode>('ask');
   const [panel, setPanel] = useState<Artifact | null>(null);
   const [streaming, setStreaming] = useState<{ reqId: string; chatId: string } | null>(null);
   const streamRef = useRef(streaming);
@@ -84,9 +85,10 @@ export default function App() {
     const s = streamRef.current;
     if (!s || s.reqId !== reqId) return;
     setChats((cs) => cs.map((c) => c.id !== s.chatId ? c : {
-      ...c, updatedAt: Date.now(),
+      ...c, updatedAt: Date.now(), ...(ev.mode ? { mode: ev.mode } : {}),
       messages: c.messages.map((m, i) => i < c.messages.length - 1 ? m
-        : { ...(ev.tool ? applyTool(m, ev.tool) : ev.cite ? addCite(m, ev.cite) : ev.artifact ? addArtifact(m, ev.artifact) : m), text: m.text + (ev.text ?? ''), streaming: !ev.done, stopped: ev.stopped || undefined, error: ev.error ?? m.error }),
+        : { ...(ev.tool ? applyTool(m, ev.tool) : ev.cite ? addCite(m, ev.cite) : ev.artifact ? addArtifact(m, ev.artifact) : m), ...(ev.todos ? { todos: ev.todos } : {}),
+          text: m.text + (ev.text ?? ''), streaming: !ev.done, stopped: ev.stopped || undefined, error: ev.error ?? m.error }),
     }));
     if (ev.artifact) setPanel(ev.artifact); // a new artifact opens beside the chat, as it is made
     if (ev.done) { streamRef.current = null; setStreaming(null); }
@@ -149,7 +151,7 @@ export default function App() {
     if (streamRef.current) return;
     const now = Date.now();
     const base: Chat = (!inProject && inChat ? current : null)
-      ?? { id: crypto.randomUUID(), title: titleFrom(text || attachments[0]?.name || ''), model, createdAt: now, updatedAt: now, messages: [], projectId: inProject, ...(draftFolder ? { folder: draftFolder } : {}) };
+      ?? { id: crypto.randomUUID(), title: titleFrom(text || attachments[0]?.name || ''), model, createdAt: now, updatedAt: now, messages: [], projectId: inProject, ...(draftFolder ? { folder: draftFolder, mode: draftMode } : {}) };
     const user: Msg = { role: 'user', text, at: now, ...(attachments.length ? { attachments } : {}) };
     const chat: Chat = { ...base, model: pick(base.model), updatedAt: now, messages: [...base.messages, user, { role: 'assistant', text: '', at: now, streaming: true }] };
     setChats((cs) => [chat, ...cs.filter((c) => c.id !== chat.id)]);
@@ -161,7 +163,7 @@ export default function App() {
     const turns = chat.messages.slice(0, -1)
       .filter((m) => m.error !== true && (m.text || m.attachments?.length))
       .map((m) => ({ role: m.role, content: m.role === 'assistant' ? historyText(m) : m.text, ...(m.attachments ? { attachments: m.attachments } : {}) }));
-    window.api.start(s.reqId, { model: chat.model, system: systemFor(projects.find((p) => p.id === chat.projectId)), chatId: chat.id, folder: chat.folder, turns });
+    window.api.start(s.reqId, { model: chat.model, system: systemFor(projects.find((p) => p.id === chat.projectId)), chatId: chat.id, folder: chat.folder, mode: chat.mode, turns });
   }
 
   useEffect(() => {
@@ -181,9 +183,12 @@ export default function App() {
   const folder = inChat ? current.folder : draftFolder;
   const setFolder = (f: string | undefined) =>
     inChat ? setChats((cs) => cs.map((c) => (c.id === current.id ? { ...c, folder: f } : c))) : setDraftFolder(f);
+  const mode: Mode = (inChat ? current.mode : draftMode) ?? 'ask';
+  const setMode = (m: Mode) =>
+    inChat ? setChats((cs) => cs.map((c) => (c.id === current.id ? { ...c, mode: m } : c))) : setDraftMode(m);
   const composer = (key: string, placeholder: string, inProject?: string) => (
     <Composer key={key} onSend={(t, a) => send(t, a, inProject)} onStop={stop} streaming={!!streaming} picker={picker} placeholder={placeholder}
-      folder={folder} onFolder={setFolder} />
+      folder={folder} onFolder={setFolder} mode={mode} onMode={setMode} />
   );
   const toggle = (
     <button className="icon-btn nodrag" onClick={() => setCollapsed((v) => !v)} title={t('Toggle sidebar (⌘\\)')} aria-label={t('Toggle sidebar (⌘\\)')}>
@@ -372,9 +377,11 @@ function ModelPicker({ value, onChange, models, errors, names, onManage }: Picke
   );
 }
 
-function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFolder }: {
+const MODES: [Mode, string][] = [['ask', 'Ask before edits'], ['edits', 'Accept edits'], ['plan', 'Plan mode']];
+
+function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFolder, mode, onMode }: {
   onSend(t: string, a: Attachment[]): void; onStop(): void; streaming: boolean; picker: Picker; placeholder: string;
-  folder?: string; onFolder(f: string | undefined): void;
+  folder?: string; onFolder(f: string | undefined): void; mode: Mode; onMode(m: Mode): void;
 }) {
   const [text, setText] = useState('');
   const [atts, setAtts] = useState<Attachment[]>([]);
@@ -415,6 +422,7 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFo
             if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); choose(matches[Math.min(pick, matches.length - 1)].name); return; }
             if (e.key === 'Escape') { e.preventDefault(); setMenuOff(true); return; }
           }
+          if (e.key === 'Tab' && e.shiftKey && folder) { e.preventDefault(); onMode(MODES[(MODES.findIndex(([m]) => m === mode) + 1) % MODES.length][0]); return; }
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
         }} />
       {matches.length > 0 && (
@@ -438,6 +446,12 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFo
               <Icon d={I.folder} size={14} />{folder.split('/').filter(Boolean).pop()}
               <button onClick={() => onFolder(undefined)} aria-label={t('Stop working in this folder')} title={t('Stop working in this folder')}><Icon d={I.x} size={12} /></button>
             </span>
+          ) : null}
+          {folder ? (
+            /* Like Claude Code's modes (Shift+Tab cycles them in the message box). */
+            <select className={'mode-select mode-' + mode} value={mode} onChange={(e) => onMode(e.target.value as Mode)} aria-label={t('Mode')} title={t('Mode') + ' (Shift+Tab)'}>
+              {MODES.map(([m, l]) => <option key={m} value={m}>{t(l)}</option>)}
+            </select>
           ) : (
             <button className="icon-btn" title={t('Work in a folder (Code)')} aria-label={t('Work in a folder (Code)')}
               onClick={async () => { const f = await window.api.invoke('code:pickFolder'); if (typeof f === 'string') onFolder(f); }}>
@@ -492,6 +506,7 @@ function Message({ m, onOpen }: { m: Msg; onOpen(a: Artifact): void }) {
         {!legacyError && segments(m).map((seg, i, all) => typeof seg === 'string'
           ? <Markdown key={i} text={seg + (m.streaming && i === all.length - 1 ? ' ▍' : '')} cites={m.cites} />
           : <ToolBlock key={seg.id} t={seg} live={!!m.streaming} onOpen={onOpen} />)}
+        {m.todos && m.todos.length > 0 && <Todos todos={m.todos} />}
         {(legacyError || typeof m.error === 'string') && <div className="problem">{legacyError ? m.text : m.error}</div>}
         {m.stopped && <div className="muted small">{t('Stopped')}</div>}
         {!m.streaming && m.text && (
@@ -503,6 +518,34 @@ function Message({ m, onOpen }: { m: Msg; onOpen(a: Artifact): void }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const DIFF = '@@diff ';
+/** A file change like Claude Code shows it: added lines green, removed red, hunks separated. */
+function DiffView({ text }: { text: string }) {
+  const [file, ...lines] = text.slice(DIFF.length).split('\n');
+  return (
+    <div className="diff">
+      <div className="diff-file">{file}</div>
+      <pre>{lines.map((l, i) => (
+        <div key={i} className={l.startsWith('@@') ? 'd-hunk' : l[0] === '+' ? 'd-add' : l[0] === '-' ? 'd-del' : 'd-ctx'}>{l.startsWith('@@') ? '⋯' : l.slice(1) || ' '}</div>
+      ))}</pre>
+    </div>
+  );
+}
+const stepLine = (s: string) => (s.startsWith(DIFF) ? t('Changed {name}', { name: s.slice(DIFF.length).split('\n')[0] }) : step(s));
+
+/** Like Claude Code's todo list: what is done, being done and left, kept up to date while it works. */
+function Todos({ todos }: { todos: Todo[] }) {
+  const done = todos.filter((x) => x.status === 'completed').length;
+  return (
+    <div className="todos">
+      <div className="todos-head">{t('Tasks')} · {done}/{todos.length}</div>
+      {todos.map((x, i) => (
+        <div key={i} className={'todo ' + x.status}><span className="todo-box">{x.status === 'completed' ? '✓' : x.status === 'in_progress' ? '◐' : ''}</span>{x.content}</div>
+      ))}
     </div>
   );
 }
@@ -538,7 +581,7 @@ function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a
             <>
               <b>{label(r.title) || t('Use Chrome')}</b>
               {/* Like the Claude app: while working, the line shows the step running now; afterwards, how many steps. */}
-              <span className="muted tool-sub">· {running && last ? step(last) : !r.title || r.title.t === 'Use Chrome' || r.group ? count(r.steps.length, '1 step', '{n} steps') : step(r.task)}{!running && r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
+              <span className="muted tool-sub">· {running && last ? stepLine(last) : !r.title || r.title.t === 'Use Chrome' || r.group ? count(r.steps.length, '1 step', '{n} steps') : step(r.task)}{!running && r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
             </>
           )}
           <Icon d={I.chevron} size={14} />
@@ -551,7 +594,7 @@ function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a
         ) : open ? (
           <div className="tool-body">
             {r.task && <div className="tool-task">{step(r.task)}</div>}
-            <ol>{r.steps.map((s, i) => <li key={i}>{step(s)}</li>)}</ol>
+            <ol>{r.steps.map((s, i) => <li key={i}>{s.startsWith(DIFF) ? <DiffView text={s} /> : step(s)}</li>)}</ol>
             {r.done && <div className="tool-result">{r.done.text}</div>}
           </div>
         ) : null}
@@ -559,7 +602,7 @@ function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a
       {live && r.ask && (
         <div className="ask" role="group" aria-label={t('Permission')}>
           <b>{label(r.ask.title)}</b>
-          {r.ask.text && <p>{step(r.ask.text)}</p>}
+          {r.ask.text && (r.ask.text.startsWith(DIFF) ? <DiffView text={r.ask.text} /> : r.ask.title.t === 'Carry out this plan?' ? <div className="ask-plan"><Markdown text={r.ask.text} /></div> : <p>{step(r.ask.text)}</p>)}
           <div className="ask-btns">
             <button className="btn primary" disabled={sent === r.ask.tok} onClick={() => answer('once')}>{t('Allow')}</button>
             {r.ask.always && <button className="btn" disabled={sent === r.ask.tok} onClick={() => answer('always')}>{label(r.ask.always)}</button>}

@@ -15,7 +15,10 @@ import { macTools } from './tools/mac';
 import { memoryPrompt, memoryTools } from './tools/memory';
 import { initTools } from './tools/setup';
 import { expandSlash, skillsPrompt, skillTools } from './tools/skills';
-import type { Answer, Ctx, ToolDef, ToolResult } from './tools/types';
+import type { Answer, Ctx, Label, Mode, ToolDef, ToolResult } from './tools/types';
+import { DIFF_MARK } from './tools/code-lib';
+
+const label = (l: Label) => l.t.replace('{name}', l.name ?? '');
 
 const shotIdx = process.argv.indexOf('--screenshot');
 const shotFile = shotIdx > -1 ? path.resolve(process.argv[shotIdx + 1] ?? 'screenshot.png') : null;
@@ -145,13 +148,21 @@ ipcMain.handle('tool:answer', (_e, tok: unknown, answer: unknown) => {
 });
 
 /** Runs one tool call: its block, steps and permission cards in the chat; what the model gets back. */
-async function runTool(def: ToolDef, args: any, id: string, chat: { chatId: string; folder?: string }, send: (ev: object) => void, signal: AbortSignal): Promise<ToolOut> {
+async function runTool(def: ToolDef, args: any, id: string, chat: ChatState, send: (ev: object) => void, signal: AbortSignal, c: Conn, model: string): Promise<ToolOut> {
   const show = !def.quiet;
   if (show) send({ tool: { id, title: def.title(args), start: (def.detail?.(args) ?? '').slice(0, 500) } });
   let n = 0;
   const ctx: Ctx = {
-    ...chat, signal,
-    step: (text) => { if (show) send({ tool: { id, step: String(text).slice(0, 300) } }); },
+    chatId: chat.chatId, folder: chat.folder, mode: chat.mode, signal,
+    step: (text) => { if (show) send({ tool: { id, step: String(text).slice(0, String(text).startsWith(DIFF_MARK) ? 20_000 : 300) } }); },
+    setMode: (m) => { chat.mode = m; send({ mode: m }); },
+    // A helper agent: its own conversation with read-only tools; its tool calls show as steps of this block.
+    subagent: (task) => converse({
+      c, model, baseSystem: AGENT_SYSTEM, turns: [{ role: 'user', content: task }], chat: { ...chat, mode: 'plan' },
+      tools: () => allTools().filter((t) => READ_ONLY.has(t.name) && (t.available?.(chat) ?? true)),
+      send: (ev: any) => { if (ev.tool?.start !== undefined && ev.tool.title) ctx.step(`${label(ev.tool.title)}${ev.tool.start ? ': ' + ev.tool.start : ''}`); },
+      signal, idPrefix: `${id}:sub`, search: c.id === 'anthropic', text: false,
+    }),
     send,
     ask: (q, cancel) => new Promise<Answer>((resolve) => {
       const tok = `${id}:${++n}`;
@@ -191,7 +202,112 @@ function sampleReply(last: Turn) {
   return `This is a **sample reply**, so you can try Clickwhisper without an account.\n\n- You wrote: “${last.content.slice(0, 200)}”${files}\n- To get real answers, open **Settings → Providers** and add a key.`;
 }
 
-ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; system?: unknown; turns?: unknown; chatId?: unknown; folder?: unknown }) => {
+type ChatState = { chatId: string; folder?: string; mode: Mode };
+
+/** The folder's own instructions, like Claude Code: CLAUDE.md (or AGENTS.md) at its top, if there is one. */
+function folderInstructions(folder?: string): string {
+  if (!folder) return '';
+  for (const name of ['CLAUDE.md', 'AGENTS.md']) {
+    try {
+      const text = fs.readFileSync(path.join(folder, name), 'utf8').slice(0, 30_000);
+      if (text.trim()) return `Instructions from ${name} in the working folder (follow them):\n${text}`;
+    } catch { /* not there */ }
+  }
+  return '';
+}
+
+/**
+ * One model conversation with tools: stream, run the tools it asks for, repeat. Used by the chat and by sub-agents
+ * (which get their own tools and a send() that only passes their steps on). Returns what the model said last.
+ */
+async function converse(o: {
+  c: Conn; model: string; baseSystem: string; turns: Turn[]; tools: () => ToolDef[]; chat: ChatState;
+  send(ev: object): void; signal: AbortSignal; idPrefix: string; search: boolean; text: boolean;
+}): Promise<string> {
+  const { c, model, chat, send, signal } = o;
+  let search = o.search, noTools = false, lastSaid = '';
+  const extra: unknown[] = [];
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    // Offered again every round: approving a plan changes the mode, and with it which tools may run.
+    const offered = noTools ? [] : o.tools();
+    const folderNote = chat.folder ? `The working folder is "${path.basename(chat.folder)}" (${chat.folder}).` : '';
+    const system = [o.baseSystem, memoryPrompt(), offered.some((t) => t.name === 'skill') ? skillsPrompt() : '', ...offered.map((t) => t.note ?? ''),
+      folderNote, folderInstructions(chat.folder), search ? SEARCH_NOTE : ''].filter(Boolean).join('\n\n');
+    const { url, init } = chatRequest(c, model, system, o.turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search);
+    const res = await fetch(url, { ...init, signal });
+    if (!res.ok) {
+      const text = await res.text();
+      let msg = `Request failed (${res.status}).`;
+      try { msg = errorText(JSON.parse(text)); } catch { /* not JSON */ }
+      // Some models (often local ones) take no tools: ask again without them.
+      // Web search may be off in the person's Anthropic Console: then ask again without it.
+      if (search && res.status === 400 && /web.?search|server.?tool/i.test(msg)) { search = false; round--; continue; }
+      if (offered.length && res.status === 400 && /tool|function/i.test(msg)) { noTools = true; round--; continue; }
+      throw new Error(msg);
+    }
+    const reader = res.body!.getReader();
+    const dec = new TextDecoder();
+    let buf = '', said = '';
+    const calls: (ToolCall & { index: number })[] = [];
+    const searches = new Map<number, { id: string; query: string }>();
+    let cites: { url: string; title: string }[] = []; // sources of the text block being streamed
+    read: for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const { events, rest } = sseData(buf + dec.decode(value, { stream: true }));
+      buf = rest;
+      for (const data of events) {
+        const ev = deltaOf(c.id, data);
+        if (ev.error) throw new Error(ev.error);
+        if (ev.text) { said += ev.text; if (o.text) send({ text: ev.text }); }
+        if (ev.search) {
+          searches.set(ev.search.index, { id: ev.search.id, query: '' });
+          send({ tool: { id: `${o.idPrefix}:${ev.search.id}`, start: '', kind: 'search' } });
+        }
+        if (ev.calls) {
+          for (const p of ev.calls) { const s = searches.get(p.index); if (s && p.args) s.query += p.args; }
+          addCallParts(calls, ev.calls);
+        }
+        if (ev.searched) {
+          const s = [...searches.values()].find((x) => x.id === ev.searched!.id);
+          let query = '';
+          try { query = String(JSON.parse(s?.query || '{}').query ?? ''); } catch { /* partial */ }
+          const id = `${o.idPrefix}:${ev.searched.id}`;
+          if (query) send({ tool: { id, step: query } });
+          send({ tool: { id, done: { ok: !ev.searched.error, text: ev.searched.error ?? '', links: ev.searched.results.slice(0, 10) } } });
+        }
+        if (ev.cite && !cites.some((x) => x.url === ev.cite!.url)) cites.push(ev.cite);
+        // Sent when its text block ends, so the window puts the chip right after the text it backs.
+        if (ev.blockEnd && cites.length) { if (o.text) send({ cite: cites }); cites = []; }
+        if (ev.done) break read;
+      }
+    }
+    if (said.trim()) lastSaid = said;
+    if (!calls.length) break;
+    if (round === MAX_ROUNDS - 1) { if (o.text) send({ text: '\n\n(Stopped after many tool steps in one reply.)' }); break; }
+    for (const call of calls) if (!call.id) call.id = `call_${round}_${call.index}`;
+    const run = (call: ToolCall & { index: number }) => {
+      let args: any = {};
+      try { args = JSON.parse(call.args || '{}'); } catch { /* bad args: the tool says what is missing */ }
+      const def = offered.find((t) => t.name === call.name);
+      return def ? runTool(def, args, `${o.idPrefix}:${round}:${call.index}`, chat, send, signal, c, model) : Promise.resolve({ text: `Error: there is no tool named ${call.name}.` } as ToolOut);
+    };
+    // Like Claude Code: agents asked for in the same turn work at the same time; everything else runs in order.
+    const results: ToolOut[] = new Array(calls.length);
+    await Promise.all(calls.map((call, k) => (call.name === 'agent' ? run(call).then((r) => { results[k] = r; }) : null)));
+    for (let k = 0; k < calls.length; k++) if (calls[k].name !== 'agent') results[k] = await run(calls[k]);
+    if (signal.aborted) throw new Error('stopped');
+    extra.push(...toolTurn(c.id, said, calls, results));
+  }
+  return lastSaid;
+}
+
+const READ_ONLY = new Set(['list_files', 'read_file', 'search', 'skill']);
+const AGENT_SYSTEM = 'You are a helper agent working on one task for another assistant. Work on your own with the read-only tools '
+  + 'you have (you cannot change files or run commands), then answer with a short, complete report of what you found: '
+  + 'file paths with line numbers, facts, and anything uncertain. The person never sees your report directly.';
+
+ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; system?: unknown; turns?: unknown; chatId?: unknown; folder?: unknown; mode?: unknown }) => {
   if (typeof reqId !== 'string' || streams.has(reqId)) return;
   const send = (ev: object) => { if (!e.sender.isDestroyed()) e.sender.send('chat:event', reqId, ev); };
   const turns = Array.isArray(req?.turns) ? req.turns : [];
@@ -200,7 +316,10 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
   }
   // "/command words" from the person becomes the plugin command's prompt (or "use this skill"); the chat keeps showing what they typed.
   for (const t of turns as Turn[]) if (t.role === 'user' && t.content.startsWith('/')) t.content = expandSlash(t.content);
-  const chat = { chatId: typeof req.chatId === 'string' ? req.chatId.slice(0, 100) : reqId, folder: validFolder(req.folder) };
+  const chat: ChatState = {
+    chatId: typeof req.chatId === 'string' ? req.chatId.slice(0, 100) : reqId, folder: validFolder(req.folder),
+    mode: req.mode === 'edits' || req.mode === 'plan' ? req.mode : 'ask',
+  };
   const ac = new AbortController();
   streams.set(reqId, ac);
   const [provider, model] = splitModel(req.model);
@@ -214,74 +333,10 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
     } else {
       const c = isProvider(provider) ? conn(provider) : null;
       if (!c) throw new Error(`${PROVIDERS[provider as ProviderId]?.name ?? 'This provider'} isn’t set up. Open Settings → Providers.`);
-      let offered = allTools().filter((t) => t.available?.(chat) ?? true);
-      let search = c.id === 'anthropic';
-      const extra: unknown[] = [];
-      for (let round = 0; round < MAX_ROUNDS; round++) {
-        const folderNote = chat.folder ? `The working folder is "${path.basename(chat.folder)}" (${chat.folder}).` : '';
-        const system = [req.system, memoryPrompt(), offered.some((t) => t.name === 'skill') ? skillsPrompt() : '', ...offered.map((t) => t.note ?? ''), folderNote, search ? SEARCH_NOTE : ''].filter(Boolean).join('\n\n');
-        const { url, init } = chatRequest(c, model, system, turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search);
-        const res = await fetch(url, { ...init, signal: ac.signal });
-        if (!res.ok) {
-          const text = await res.text();
-          let msg = `Request failed (${res.status}).`;
-          try { msg = errorText(JSON.parse(text)); } catch { /* not JSON */ }
-          // Some models (often local ones) take no tools: ask again without them.
-          // Web search may be off in the person's Anthropic Console: then ask again without it.
-          if (search && res.status === 400 && /web.?search|server.?tool/i.test(msg)) { search = false; round--; continue; }
-          if (offered.length && res.status === 400 && /tool|function/i.test(msg)) { offered = []; round--; continue; }
-          throw new Error(msg);
-        }
-        const reader = res.body!.getReader();
-        const dec = new TextDecoder();
-        let buf = '', said = '';
-        const calls: (ToolCall & { index: number })[] = [];
-        const searches = new Map<number, { id: string; query: string }>();
-        let cites: { url: string; title: string }[] = []; // sources of the text block being streamed
-        read: for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          const { events, rest } = sseData(buf + dec.decode(value, { stream: true }));
-          buf = rest;
-          for (const data of events) {
-            const ev = deltaOf(c.id, data);
-            if (ev.error) throw new Error(ev.error);
-            if (ev.text) { said += ev.text; send({ text: ev.text }); }
-            if (ev.search) {
-              searches.set(ev.search.index, { id: ev.search.id, query: '' });
-              send({ tool: { id: `${reqId}:${ev.search.id}`, start: '', kind: 'search' } });
-            }
-            if (ev.calls) {
-              for (const p of ev.calls) { const s = searches.get(p.index); if (s && p.args) s.query += p.args; }
-              addCallParts(calls, ev.calls);
-            }
-            if (ev.searched) {
-              const s = [...searches.values()].find((x) => x.id === ev.searched!.id);
-              let query = '';
-              try { query = String(JSON.parse(s?.query || '{}').query ?? ''); } catch { /* partial */ }
-              const id = `${reqId}:${ev.searched.id}`;
-              if (query) send({ tool: { id, step: query } });
-              send({ tool: { id, done: { ok: !ev.searched.error, text: ev.searched.error ?? '', links: ev.searched.results.slice(0, 10) } } });
-            }
-            if (ev.cite && !cites.some((x) => x.url === ev.cite!.url)) cites.push(ev.cite);
-            // Sent when its text block ends, so the window puts the chip right after the text it backs.
-            if (ev.blockEnd && cites.length) { send({ cite: cites }); cites = []; }
-            if (ev.done) break read;
-          }
-        }
-        if (!calls.length) break;
-        if (round === MAX_ROUNDS - 1) { send({ text: '\n\n(Stopped after many tool steps in one reply.)' }); break; }
-        const results: ToolOut[] = [];
-        for (const call of calls) {
-          if (!call.id) call.id = `call_${round}_${call.index}`;
-          let args: any = {};
-          try { args = JSON.parse(call.args || '{}'); } catch { /* bad args: the tool says what is missing */ }
-          const def = offered.find((t) => t.name === call.name);
-          results.push(def ? await runTool(def, args, `${reqId}:${round}:${call.index}`, chat, send, ac.signal) : { text: `Error: there is no tool named ${call.name}.` });
-          if (ac.signal.aborted) throw new Error('stopped');
-        }
-        extra.push(...toolTurn(c.id, said, calls, results));
-      }
+      await converse({
+        c, model, baseSystem: req.system as string, turns: turns as Turn[], chat, send, signal: ac.signal, idPrefix: reqId,
+        tools: () => allTools().filter((t) => t.available?.(chat) ?? true), search: c.id === 'anthropic', text: true,
+      });
     }
     send({ done: true });
   } catch (err) {

@@ -164,3 +164,48 @@ export const firstWord = (cmd: string) => cmd.trim().split(/\s+/)[0] ?? '';
 
 /** Only plain commands may run on a remembered "always": no chaining, pipes, substitution or redirection that could smuggle in another program. */
 export const rememberable = (cmd: string) => !!firstWord(cmd) && !dangerous(cmd) && !/[;&|`$<>\n\\()]/.test(cmd);
+
+/** Marks a diff step or permission text, so the window draws it in colour (green added, red removed). */
+export const DIFF_MARK = '@@diff ';
+
+/**
+ * Line diff of before → after like `diff -u`: hunks with 3 lines of context, "+" added, "-" removed, " " kept.
+ * shortcut: plain LCS table, so files over 3000 lines (either side) only get a summary; upgrade to Myers if that bites.
+ */
+export function lineDiff(before: string, after: string, context = 3, maxLines = 400): string {
+  const a = before === '' ? [] : before.split('\n'), b = after === '' ? [] : after.split('\n');
+  if (a.length > 3000 || b.length > 3000) return `(large change: ${a.length} → ${b.length} lines)`;
+  // LCS lengths from the end, then walk forward.
+  const w = b.length + 1, dp = new Uint32Array((a.length + 1) * w);
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) {
+    dp[i * w + j] = a[i] === b[j] ? dp[(i + 1) * w + j + 1] + 1 : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+  }
+  const ops: { op: ' ' | '-' | '+'; s: string; ai: number; bi: number }[] = [];
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { ops.push({ op: ' ', s: a[i], ai: i, bi: j }); i++; j++; }
+    // Removed lines before added ones, like diff -u.
+    else if (i < a.length && (j >= b.length || dp[(i + 1) * w + j] >= dp[i * w + j + 1])) { ops.push({ op: '-', s: a[i], ai: i, bi: j }); i++; }
+    else { ops.push({ op: '+', s: b[j], ai: i, bi: j }); j++; }
+  }
+  const out: string[] = [];
+  for (let k = 0; k < ops.length;) {
+    if (ops[k].op === ' ') { k++; continue; }
+    let start = Math.max(0, k - context), end = k;
+    // Extend the hunk while changes come within 2×context lines of each other.
+    for (;;) {
+      while (end < ops.length && ops[end].op !== ' ') end++;
+      let next = end;
+      while (next < ops.length && ops[next].op === ' ' && next - end < context * 2) next++;
+      if (next < ops.length && ops[next].op !== ' ') { end = next; continue; }
+      end = Math.min(ops.length, end + context);
+      break;
+    }
+    const first = ops[start];
+    out.push(`@@ -${first.ai + 1} +${first.bi + 1} @@`);
+    for (let m = start; m < end; m++) out.push(ops[m].op + ops[m].s);
+    k = end;
+  }
+  if (out.length > maxLines) return [...out.slice(0, maxLines), `… (${out.length - maxLines} more diff lines)`].join('\n');
+  return out.join('\n');
+}
