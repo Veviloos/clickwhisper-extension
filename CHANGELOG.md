@@ -3,6 +3,12 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.9.3
+
+- Auto in Chat: the line for an action allowed by itself is now short and in your language ("Allowed automatically: Fake: get_time").
+- Accept edits: mkdir, touch, mv and cp run without asking only on paths inside the folder; git and find options that write files ask again.
+- Checked end to end: effort reaches Anthropic, Auto asks for an unsafe connector tool and allows a safe one, a chat inside a project.
+
 ## app 0.9.2
 
 - Found while testing on a Mac: the chat "···" menu in the sidebar has normal sizes.
