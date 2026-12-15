@@ -215,7 +215,8 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
       let search = c.id === 'anthropic';
       const extra: unknown[] = [];
       for (let round = 0; round < MAX_ROUNDS; round++) {
-        const system = [req.system, memoryPrompt(), ...offered.map((t) => t.note ?? ''), search ? SEARCH_NOTE : ''].filter(Boolean).join('\n\n');
+        const folderNote = chat.folder ? `The working folder is "${path.basename(chat.folder)}" (${chat.folder}).` : '';
+        const system = [req.system, memoryPrompt(), ...offered.map((t) => t.note ?? ''), folderNote, search ? SEARCH_NOTE : ''].filter(Boolean).join('\n\n');
         const { url, init } = chatRequest(c, model, system, turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search);
         const res = await fetch(url, { ...init, signal: ac.signal });
         if (!res.ok) {

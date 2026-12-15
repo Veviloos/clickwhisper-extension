@@ -47,7 +47,7 @@ export const codeTools: ToolDef[] = [{
   } },
   title: () => ({ t: 'List files' }),
   detail: (a) => str(a?.path) || '.',
-  note: 'This chat has a working folder the person picked (Code). Work on its files with list_files, read_file, search, '
+  note: 'This chat has a working folder the person picked with the Code button; call it by its own name (given below), not "Code". Work on its files with list_files, read_file, search, '
     + 'edit_file, write_file and run_command. Paths are relative to that folder and cannot leave it. Start with list_files to see '
     + 'what is there, read a file before you edit it, prefer edit_file for small changes, and run the project\'s tests after changes. '
     + 'The person approves edits and commands.',
