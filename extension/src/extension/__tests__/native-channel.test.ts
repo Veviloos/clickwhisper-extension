@@ -19,7 +19,9 @@ type Listener = (m: unknown) => void;
 const sent: Array<Record<string, unknown>> = [];
 let onMessage: Listener = () => undefined;
 let store: Record<string, unknown> = {};
-let onDownload: (item: unknown) => void = () => undefined;
+type Determine = (item: unknown, suggest: (s?: { filename: string }) => void) => boolean | void;
+let onDownload: Determine | undefined;
+const cancelled: number[] = [];
 const removed: number[] = [];
 
 function fakeChrome() {
@@ -45,12 +47,16 @@ function fakeChrome() {
       remove: async (tabId: number) => void removed.push(tabId),
     },
     downloads: {
-      onCreated: { addListener: (l: (item: unknown) => void) => (onDownload = l) },
+      onDeterminingFilename: {
+        hasListener: () => !!onDownload,
+        addListener: (l: Determine) => (onDownload = l),
+        removeListener: () => (onDownload = undefined),
+      },
       onChanged: { addListener: () => undefined },
       pause: async () => undefined,
       resume: async () => undefined,
-      cancel: async () => undefined,
-      search: async () => [{ state: 'complete', filename: '/Users/u/Downloads/notes.txt' }],
+      cancel: async (id: number) => void cancelled.push(id),
+      search: async () => [{ state: 'complete', filename: '/Users/u/Downloads/clickwhisper/notes.txt' }],
     },
   };
 }
@@ -62,6 +68,8 @@ describe('native channel', () => {
     sent.length = 0;
     store = {};
     removed.length = 0;
+    cancelled.length = 0;
+    onDownload = undefined;
     vi.resetModules();
     vi.stubGlobal('chrome', fakeChrome());
   });
@@ -120,9 +128,12 @@ describe('native channel', () => {
     onMessage({ type: 'task', id: 'd', text: 'download it', model: 'sonnet', limits: {}, allowlist: [] });
     await vi.waitFor(() => expect(sent.find(m => m.type === 'started')).toBeTruthy());
 
-    onDownload({ id: 1, url: 'https://example.com/notes.txt', filename: '' });
+    // Chrome asks the gate for the name; no file is written until it answers.
+    const suggestions: Array<{ filename: string } | undefined> = [];
+    expect(onDownload!({ id: 1, url: 'https://example.com/notes.txt', filename: 'notes.txt' }, s => suggestions.push(s))).toBe(true);
     const question = sent.find(m => m.type === 'approval_request');
     expect(question).toMatchObject({ kind: 'download' });
+    expect(suggestions).toEqual([]);
 
     sink!({ type: 'run_status', status: 'done' });
     await flush();
@@ -130,9 +141,27 @@ describe('native channel', () => {
 
     onMessage({ type: 'approval', requestId: question!.requestId, approved: true });
     await vi.waitFor(() => expect(sent.find(m => m.type === 'result')).toBeTruthy());
-    const file = sent.findIndex(m => m.type === 'file');
-    expect(sent[file]).toMatchObject({ name: 'notes.txt' });
-    expect(file).toBeLessThan(sent.findIndex(m => m.type === 'result'));
+    expect(suggestions).toEqual([{ filename: 'clickwhisper/notes.txt', conflictAction: 'uniquify' }]);
+    expect(onDownload).toBeUndefined(); // the gate is gone with the task
+  });
+
+  it('a declined download is cancelled before any file is written', async () => {
+    const { listenForBridge } = await import('../native-channel');
+    const manager = {
+      external: new Map(),
+      scope: { add: async () => undefined, release: async () => undefined },
+      handle: vi.fn(async () => undefined),
+    };
+    listenForBridge(manager as never);
+    onMessage({ type: 'task', id: 'n', text: 'download it', model: 'sonnet', limits: {}, allowlist: [] });
+    await vi.waitFor(() => expect(sent.find(m => m.type === 'started')).toBeTruthy());
+    const suggestions: unknown[] = [];
+    onDownload!({ id: 2, url: 'https://example.com/../x.sh', filename: '../x.sh' }, s => suggestions.push(s));
+    const question = sent.find(m => m.type === 'approval_request');
+    expect(String(question!.detail)).toBe('Download x.sh');
+    onMessage({ type: 'approval', requestId: question!.requestId, approved: false });
+    await vi.waitFor(() => expect(cancelled).toEqual([2]));
+    expect(suggestions).toEqual([undefined]);
   });
 });
 

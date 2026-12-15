@@ -35,7 +35,8 @@ NODE_MAJOR="$("$NODE_BIN" -p 'process.versions.node.split(".")[0]')"
 say "$PROJECT · Node: $NODE_BIN (v$NODE_MAJOR)"
 
 # 1. Folders
-run mkdir -p "$BASE/bridge" "$BASE/run" "$BASE/logs" "$BASE/downloads"
+run mkdir -p "$BASE/bridge" "$BASE/run" "$BASE/logs"
+# Task files go to ~/Downloads/clickwhisper, which Chrome creates on the first one.
 run chmod 700 "$BASE" "$BASE/run" "$BASE/logs"
 
 # 2. Bridge files

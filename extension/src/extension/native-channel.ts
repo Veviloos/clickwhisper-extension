@@ -24,6 +24,7 @@ import {
   stepText,
 } from './external-policy';
 import type { ApprovalKind, Limits } from './external-policy';
+import { setDownloadGate } from './downloads';
 
 const HOST = 'com.clickwhisper.bridge';
 const CONFIG_KEY = 'ba.config';
@@ -373,6 +374,7 @@ async function finish(manager: RunManager, task: Task, status: string, reason?: 
   clearInterval(task.timer);
   // A run that ends normally waits for its open download questions (the bridge answers No after 10 minutes).
   if (!task.stopReason) await Promise.all(task.downloadAnswers);
+  setDownloadGate(null);
   for (const resolve of waiting.values()) resolve(false);
   waiting.clear();
   manager.external.delete(task.conversationId);
@@ -434,41 +436,40 @@ async function sendScreenshot(task: Task): Promise<void> {
  * cancelled. The agent's own saves asked already (the save-file card). Each finished, allowed download is reported by
  * name only; the bridge finds it in its downloads folder.
  */
+/** Where a task's files go, inside Chrome's own Downloads folder: the bridge reads them only there. */
+const TASK_FOLDER = 'clickwhisper';
+
+/** A file name kept to one plain name: no folders, no leading dot. */
+function plainName(name: string): string {
+  return baseName(name).replace(/[\\/:\0]/g, '_').replace(/^\.+/, '') || 'download';
+}
+
 function watchDownloads(): void {
-  if (watchingDownloads || !chrome.downloads) return;
-  watchingDownloads = true;
-  chrome.downloads.onCreated.addListener(item => {
+  if (!chrome.downloads) return;
+  // Chrome writes no file until the gate gives its name: a file is asked about first, then saved, or cancelled.
+  setDownloadGate((item, suggest, own) => {
     const task = current;
-    if (!task || task.ended) return;
-    if (item.byExtensionId === chrome.runtime.id) {
+    if (!task || task.ended) return suggest(own ? { filename: own, conflictAction: 'uniquify' } : undefined);
+    if (own) {
+      // A file the agent itself saves: its write was already asked about.
       downloads.set(item.id, { taskId: task.id, state: 'approved' });
-      return;
+      return suggest({ filename: `${TASK_FOLDER}/${plainName(own)}`, conflictAction: 'uniquify' });
     }
     const entry = { taskId: task.id, state: 'pending' as 'pending' | 'approved' | 'declined' };
     downloads.set(item.id, entry);
-    // shortcut: a small file can finish before the pause lands; it then stays on disk but is not reported. A gate in
-    // onDeterminingFilename would hold it, but conflicts with downloads.ts's own naming listener.
-    void chrome.downloads.pause(item.id).catch(() => undefined);
     const source = item.finalUrl || item.url;
-    const answered = ask(task, 'download', source, `Download ${baseName(item.filename) || source}`).then(async approved => {
+    const name = plainName(item.filename || source);
+    const answered = ask(task, 'download', source, `Download ${name}`).then(approved => {
       entry.state = approved ? 'approved' : 'declined';
-      const [now] = await chrome.downloads.search({ id: item.id }).catch(() => []);
-      if (approved) {
-        if (now?.state === 'complete') reportFile(item.id, now.filename);
-        else await chrome.downloads.resume(item.id).catch(() => undefined);
-      } else {
-        await chrome.downloads.cancel(item.id).catch(() => undefined);
-        // A small file can be on disk before the pause lands. It is not sent; say where it is, so nothing is hidden.
-        if (now?.state === 'complete')
-          post({
-            type: 'step',
-            id: entry.taskId,
-            text: `Declined: the file was not sent, but it had already been saved as ${baseName(now.filename)} in your downloads.`,
-          });
-      }
+      if (approved) return suggest({ filename: `${TASK_FOLDER}/${name}`, conflictAction: 'uniquify' });
+      void chrome.downloads.cancel(item.id).catch(() => undefined);
+      downloads.delete(item.id);
+      suggest();
     });
     task.downloadAnswers.push(answered);
   });
+  if (watchingDownloads) return;
+  watchingDownloads = true;
   chrome.downloads.onChanged.addListener(delta => {
     if (delta.state?.current !== 'complete') return;
     const entry = downloads.get(delta.id);

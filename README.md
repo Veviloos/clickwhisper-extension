@@ -76,7 +76,8 @@ What it is built to handle:
   comes back to Telegram is sent as plain text and never run as a command.
 - **No listening port.** The bridge reaches Telegram with outgoing requests only. Chrome and the bridge talk
   through native messaging and a Unix socket in a `0700` folder.
-- **Files stay in one folder.** The bridge sends you a file only if it sits in `~/clickwhisper/downloads`. It
+- **Files stay in one folder, and you choose.** A download waits for your Yes before Chrome writes it, then lands
+  in `~/Downloads/clickwhisper`. The bot says where it is and sends a copy to Telegram only if you say Yes again. It
   refuses paths, `..`, symlinks, hard links and anything over 50 MB.
 - **Secrets stay out of the repo and the logs.** The bot token lives in `~/clickwhisper/secrets.env` (`0600`). The
   bridge will not start if that file or `config.json` can be read by others, and its log masks tokens and API keys.
@@ -135,9 +136,9 @@ Greek is in [docs/install.el.md](docs/install.el.md).
 
 6. **Pick a Chrome profile for the agent.** We recommend a new profile without signing in, so the agent cannot reach
    accounts you are logged into elsewhere. You can use your everyday profile instead, but then the agent can act in
-   every account that profile is signed in to, with only the Yes/No questions and the allowlist in between. In the
-   profile you choose, set the download location to `~/clickwhisper/downloads` and turn off "Ask where to save each
-   file" (in an everyday profile this also changes where your own downloads go).
+   every account that profile is signed in to, with only the Yes/No questions and the allowlist in between. Keep
+   Chrome's download location at `~/Downloads` (the default) and "Ask where to save each file" off: task files go to
+   `~/Downloads/clickwhisper`, your own downloads are not touched.
 7. **Load the extension.** In that profile open `chrome://extensions`, turn on Developer mode, click "Load unpacked"
    and pick `extension/dist`. The ID shown must equal `~/clickwhisper/extension-id.txt`. Leave "Allow access to file
    URLs" off.

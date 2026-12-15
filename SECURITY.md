@@ -23,7 +23,7 @@ Examples we want to hear about:
 - Someone other than the owner can start tasks, press approval buttons or read results.
 - A write, download, payment, password entry or access grant happens without the owner's Yes.
 - The agent reaches a site that is not on the allowlist without asking.
-- The bridge sends a file from outside `~/clickwhisper/downloads`, or the bot token or an API key ends up in a log,
+- The bridge sends a file from outside `~/Downloads/clickwhisper` or without the owner's Yes, or the bot token or an API key ends up in a log,
   a message or the repository.
 - Page content gets the bridge or the extension to run it as a command.
 

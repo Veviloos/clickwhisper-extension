@@ -41,7 +41,12 @@ export function checkLimits(given) {
 export const PROJECT = JSON.parse(fs.readFileSync(new URL('./project.json', import.meta.url), 'utf8')).name;
 const HOST_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
-export function getPaths(base = process.env.CLICKWHISPER_HOME || path.join(os.homedir(), 'clickwhisper')) {
+// Downloads: a folder of Chrome's own Downloads, where the extension saves a task's files once the owner says Yes.
+// shortcut: assumes Chrome saves to ~/Downloads (its default); set CLICKWHISPER_DOWNLOADS if Chrome uses another folder.
+export function getPaths(
+  base = process.env.CLICKWHISPER_HOME || path.join(os.homedir(), 'clickwhisper'),
+  downloads = process.env.CLICKWHISPER_DOWNLOADS || path.join(os.homedir(), 'Downloads', 'clickwhisper'),
+) {
   return {
     base,
     config: path.join(base, 'config.json'),
@@ -49,7 +54,7 @@ export function getPaths(base = process.env.CLICKWHISPER_HOME || path.join(os.ho
     run: path.join(base, 'run'),
     sock: path.join(base, 'run', 'bridge.sock'),
     log: path.join(base, 'logs', 'bridge.log'),
-    downloads: path.join(base, 'downloads'),
+    downloads,
   };
 }
 
@@ -115,9 +120,12 @@ export async function readDownload(p, name) {
   if (typeof name !== 'string' || !name || name.length > 255 || /[/\\\0]/.test(name) || name.includes('..') || path.basename(name) !== name) {
     return { err: 'name not allowed' };
   }
-  let realBase, realDl;
-  try { realBase = await fsp.realpath(p.base); realDl = await fsp.realpath(p.downloads); } catch { return { err: 'downloads folder is missing' }; }
-  if (!realDl.startsWith(realBase + path.sep)) return { err: 'downloads points outside clickwhisper' };
+  let realDl;
+  try {
+    // The folder itself must not be a symlink: it could lead anywhere.
+    if ((await fsp.lstat(p.downloads)).isSymbolicLink()) return { err: 'downloads folder is a symlink, outside downloads' };
+    realDl = await fsp.realpath(p.downloads);
+  } catch { return { err: 'downloads folder is missing' }; }
   const full = path.join(realDl, name);
   let fh;
   try {
@@ -175,6 +183,8 @@ export class Bridge {
     this.ext = null;
     this.task = null;
     this.approvals = new Map();
+    /** Files saved on the Mac, waiting for the owner's answer to "send a copy here?". */
+    this.copies = new Map();
     this.lastStepAt = 0;
     this.pendingStep = null;
     this.stepTimer = null;
@@ -200,10 +210,11 @@ export class Bridge {
         this.log('rejected callback from', cq.from?.id);
         return;
       }
-      const m = /^ap:([0-9a-f]{16}):([yn])$/.exec(cq.data || '');
-      const known = m && this.approvals.has(m[1]);
+      const m = /^(ap|cp):([0-9a-f]{16}):([yn])$/.exec(cq.data || '');
+      const known = m && (m[1] === 'ap' ? this.approvals : this.copies).has(m[2]);
       try { await this.api('answerCallbackQuery', { callback_query_id: cq.id, text: known ? 'OK' : 'Expired or already answered' }); } catch (e) { this.log(e); }
-      if (known) await this.resolveApproval(m[1], m[2] === 'y', false);
+      if (known && m[1] === 'ap') await this.resolveApproval(m[2], m[3] === 'y', false);
+      if (known && m[1] === 'cp') await this.resolveCopy(m[2], m[3] === 'y', false);
       return;
     }
     const msg = u.message;
@@ -310,7 +321,7 @@ export class Bridge {
       case 'pong': return;
       case 'step': if (current) this.queueStep(cut(m.text, 300)); return;
       case 'screenshot': return this.sendScreenshot(m);
-      case 'file': return this.sendFile(m);
+      case 'file': return this.offerCopy(m);
       case 'cost': {
         // The extension sends cost after every model reply (running total): keep the latest and show it
         // once with the result. A cost after /stop (the task is already closed here) is shown right away.
@@ -377,6 +388,37 @@ export class Bridge {
     if (m.caption) fd.set('caption', cut(m.caption, 1000));
     fd.set('photo', new Blob([buf], { type: 'image/jpeg' }), 'screenshot.jpg');
     try { await this.api('sendPhoto', fd); } catch (e) { this.log('sendPhoto failed:', e); }
+  }
+
+  // A file is on the Mac: say where, and send a copy to Telegram only if the owner says Yes.
+  async offerCopy(m) {
+    const r = await readDownload(this.paths, m.name);
+    if (r.err) {
+      this.log('file rejected:', JSON.stringify(cut(m.name, 300)), r.err);
+      return this.send(`⛔ I won't offer the file (${r.err}).`);
+    }
+    const tok = crypto.randomBytes(8).toString('hex');
+    const c = { name: r.name, messageId: null };
+    c.timer = setTimeout(() => this.resolveCopy(tok, false, true), APPROVAL_MS);
+    this.copies.set(tok, c);
+    const where = path.join(this.paths.downloads, r.name).replace(os.homedir(), '~');
+    const sent = await this.send(`📥 Saved on the Mac: ${where}
+Send a copy here?`, {
+      reply_markup: { inline_keyboard: [[{ text: '✅ Yes', callback_data: `cp:${tok}:y` }, { text: '❌ No', callback_data: `cp:${tok}:n` }]] },
+    });
+    if (sent) c.messageId = sent.message_id;
+  }
+
+  async resolveCopy(tok, yes, timedOut) {
+    const c = this.copies.get(tok);
+    if (!c) return;
+    this.copies.delete(tok);
+    clearTimeout(c.timer);
+    if (c.messageId) {
+      try { await this.api('editMessageReplyMarkup', { chat_id: this.owner, message_id: c.messageId, reply_markup: { inline_keyboard: [] } }); } catch (e) { this.log(e); }
+    }
+    if (!yes) return this.send(timedOut ? '⏱ No answer in 10′, so no copy. The file stays on the Mac.' : 'OK, no copy. The file stays on the Mac.');
+    return this.sendFile({ name: c.name });
   }
 
   async sendFile(m) {

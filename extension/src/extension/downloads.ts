@@ -6,6 +6,29 @@ const held = new Set<string>();
 /** The name asked for each blob URL being saved. */
 const naming = new Map<string, string>();
 
+/**
+ * A bridge task decides the name of every download while it runs (native-channel.ts): Chrome writes no file until the
+ * name is given, so the task can ask the owner first. `own` is the name this extension asked for its own file.
+ */
+export type DownloadGate = (
+  item: chrome.downloads.DownloadItem,
+  suggest: (suggestion?: chrome.downloads.FilenameSuggestion) => void,
+  own: string | undefined,
+) => void;
+let gate: DownloadGate | null = null;
+
+export function setDownloadGate(next: DownloadGate | null): void {
+  gate = next;
+  syncListener();
+}
+
+/** One listener, there while a file of ours is being named or a gate is set: Chrome lets one listener decide. */
+function syncListener(): void {
+  const listening = chrome.downloads.onDeterminingFilename.hasListener(suggestName);
+  if ((naming.size || gate) && !listening) chrome.downloads.onDeterminingFilename.addListener(suggestName);
+  if (!naming.size && !gate && listening) chrome.downloads.onDeterminingFilename.removeListener(suggestName);
+}
+
 async function ensureOffscreen(): Promise<void> {
   const url = chrome.runtime.getURL(OFFSCREEN);
   const contexts = await chrome.runtime.getContexts({
@@ -78,8 +101,13 @@ function follow(downloadId: number): Promise<{ state: 'complete' | 'interrupted'
 function suggestName(
   item: chrome.downloads.DownloadItem,
   suggest: (suggestion?: chrome.downloads.FilenameSuggestion) => void,
-): void {
+): boolean | void {
   const filename = item.byExtensionId === chrome.runtime.id ? naming.get(item.url) : undefined;
+  if (gate) {
+    if (filename) stopNaming(item.url);
+    gate(item, suggest, filename);
+    return true; // the gate answers later
+  }
   if (!filename) return suggest();
   suggest({ filename, conflictAction: 'uniquify' });
   stopNaming(item.url);
@@ -87,7 +115,7 @@ function suggestName(
 
 function stopNaming(url: string): void {
   naming.delete(url);
-  if (!naming.size) chrome.downloads.onDeterminingFilename.removeListener(suggestName);
+  syncListener();
 }
 
 /** Whether `saved` is `asked` with a number Chrome added, as in `prices (1).csv` for `prices.csv`. */
@@ -108,7 +136,7 @@ export async function saveText(
 ): Promise<SavedFile> {
   const url = await blobUrl(file.content, file.mimeType);
   naming.set(url, file.filename);
-  chrome.downloads.onDeterminingFilename.addListener(suggestName);
+  syncListener();
   try {
     const downloadId = await chrome.downloads.download({
       url,

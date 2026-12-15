@@ -19,6 +19,9 @@ All notable changes to this project are written down here. The format follows
 - The native host no longer exits when the bridge restarts: it keeps Chrome's port open and connects again every 2 s,
   so the extension needs no reload after a bridge update.
 - A bridge task's tabs close when the next task starts, so tab groups no longer pile up; the last one stays to look at.
+- Downloads during a bridge task wait for the owner's Yes before Chrome writes anything (no more file saved before
+  the answer), and go to `~/Downloads/clickwhisper`. The bot says where the file is and asks before sending a copy to
+  Telegram. Chrome's download folder no longer has to be changed.
 - A task that ends while a download question is open waits for the answer, so a late Yes still sends the file; a
   declined file that was already saved is named, not hidden.
 - A task that only answers (no page opened) no longer reports "No screenshot" as an extension error.

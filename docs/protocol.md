@@ -43,7 +43,7 @@ Extension → bridge:
 | `{type:"approval_request", requestId, id, kind, url, detail}` | `kind` is `submit`, `send`, `delete`, `upload`, `download`, `site` or `other`. |
 | `{type:"forbidden", id, kind, url, detail}` | `kind` is `payment`, `password`, `2fa` or `permission_grant`. Never done. This is only a notice; the task stops at that step. |
 | `{type:"screenshot", id, caption, jpegBase64}` | JPEG, about 2 MB at most. |
-| `{type:"file", id, name}` | A bare file name only. The bridge looks for it in `~/clickwhisper/downloads` and refuses anything else. |
+| `{type:"file", id, name}` | A bare file name only, saved after the owner's Yes. The bridge looks for it in `~/Downloads/clickwhisper`, refuses anything else, says where it is and sends a copy only on a second Yes. |
 | `{type:"cost", id, usd, inputTokens, outputTokens}` | `usd` is the task's total so far. The bridge shows the last one under the result. |
 | `{type:"result", id, ok, text}` | Ends the task. |
 | `{type:"status", busy, id?, task?, step?, elapsedSec?, usd?}` | |

@@ -31,6 +31,6 @@ to_trash "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/$
 
 if [ -d "$BASE" ]; then
   ANSWER="n"
-  [ $DRY = 1 ] || read -r -p "Move the folder $BASE to the Trash too (settings, token, logs, downloads)? [y/N] " ANSWER
+  [ $DRY = 1 ] || read -r -p "Move the folder $BASE to the Trash too (settings, token, logs)? [y/N] " ANSWER
   if [ "$ANSWER" = "y" ] || [ "$ANSWER" = "Y" ]; then to_trash "$BASE"; else echo "• Left $BASE as it was."; fi
 fi

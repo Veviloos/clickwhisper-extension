@@ -58,8 +58,8 @@ the native messaging host manifest:
 2. `chrome://extensions` → Developer mode → **Load unpacked** → choose `dist/`.
 3. Check that the ID shown is the one computed above.
 4. Leave **Allow access to file URLs** off. The extension does not ask for it and needs no `file://` access.
-5. Chrome settings → Downloads: set the location to the bridge's downloads folder (for example
-   `~/clickwhisper/downloads`) and turn off "Ask where to save each file".
+5. Chrome settings → Downloads: keep the location at `~/Downloads` (the default) and "Ask where to save each file" off.
+   During a bridge task each download waits for the owner's Yes and is saved in `~/Downloads/clickwhisper`.
 
 ## 4. Settings inside the extension
 

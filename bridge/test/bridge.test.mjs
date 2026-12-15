@@ -19,7 +19,7 @@ const flush = () => new Promise((r) => setImmediate(r));
 
 function setup() {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ba-'));
-  const p = getPaths(base);
+  const p = getPaths(base, path.join(base, 'downloads'));
   for (const d of [p.run, path.dirname(p.log), p.downloads]) fs.mkdirSync(d, { recursive: true });
   const calls = [];
   let mid = 1;
@@ -211,12 +211,29 @@ test('file: only regular files inside downloads', async () => {
   assert.equal(calls.filter((c) => c.method === 'sendDocument').length, 0);
   assert.ok(texts().every((t) => t.startsWith('⛔')));
 
+  // A saved file: the bot says where it is and sends a copy only on Yes.
   await b.handleExtMessage({ type: 'file', id: 't', name: 'report.csv' });
+  const offer = calls.at(-1);
+  assert.match(offer.body.text, /Saved on the Mac: .*report\.csv\nSend a copy here\?/);
+  assert.equal(calls.filter((c) => c.method === 'sendDocument').length, 0);
+  const [yesBtn, noBtn] = offer.body.reply_markup.inline_keyboard[0];
+  await b.handleUpdate(cb(STRANGER, yesBtn.callback_data));
+  assert.equal(calls.filter((c) => c.method === 'sendDocument').length, 0, 'only the owner can ask for the copy');
+  await b.handleUpdate(cb(OWNER, yesBtn.callback_data));
+  await b.handleUpdate(cb(OWNER, noBtn.callback_data)); // already answered: ignored
+  assert.equal(calls.filter((c) => c.method === 'sendDocument').length, 1);
   const doc = calls.find((c) => c.method === 'sendDocument').body.get('document');
   assert.equal(doc.name, 'report.csv');
   assert.equal(await doc.text(), 'a,b\n1,2\n');
 
-  // downloads as a symlink to a folder outside clickwhisper
+  // No: nothing is sent, the file stays.
+  await b.handleExtMessage({ type: 'file', id: 't', name: 'report.csv' });
+  await b.handleUpdate(cb(OWNER, calls.at(-1).body.reply_markup.inline_keyboard[0][1].callback_data));
+  assert.equal(calls.filter((c) => c.method === 'sendDocument').length, 1);
+  assert.match(texts().at(-1), /no copy/);
+  assert.ok(fs.existsSync(path.join(p.downloads, 'report.csv')));
+
+  // downloads as a symlink to another folder
   fs.rmSync(p.downloads, { recursive: true });
   fs.symlinkSync(outside, p.downloads);
   assert.match((await readDownload(p, 'secret.txt')).err, /outside/);
