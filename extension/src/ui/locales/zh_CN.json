@@ -360,7 +360,7 @@
   "shortcut.blocked": "快捷指令的起始页面位于你屏蔽的网站上。没有发送任何内容。",
   "panel.starters": "快速开始",
   "panel.starter.star": "在 GitHub 上给我们加星",
-  "panel.starter.starText": "打开 https://github.com/Veviloos/clickwhisper。如果我已登录且还没加星，就加星。如果我没有登录，停下来告诉我。",
+  "panel.starter.starText": "打开 https://github.com/Veviloos/clickwhisper-extension。如果我已登录且还没加星，就加星。如果我没有登录，停下来告诉我。",
   "panel.starter.summarize": "总结这个页面",
   "panel.starter.summarizeText": "用几个要点总结这个页面。",
   "panel.starter.news": "今天的 Hacker News",

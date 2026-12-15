@@ -279,5 +279,5 @@ The first public version.
 
 The extension's `manifest.json` still says version 0.3.0, the Nanobrowser version it is based on.
 
-[Unreleased]: https://github.com/Veviloos/clickwhisper/commits/main
-[0.1.0]: https://github.com/Veviloos/clickwhisper/commits/main
+[Unreleased]: https://github.com/Veviloos/clickwhisper-extension/commits/main
+[0.1.0]: https://github.com/Veviloos/clickwhisper-extension/commits/main

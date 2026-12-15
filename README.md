@@ -9,7 +9,7 @@
 Control your Chrome from Telegram — it clicks for you and asks before anything that matters.
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![CI](https://github.com/Veviloos/clickwhisper/actions/workflows/ci.yml/badge.svg)](https://github.com/Veviloos/clickwhisper/actions/workflows/ci.yml)
+[![CI](https://github.com/Veviloos/clickwhisper-extension/actions/workflows/ci.yml/badge.svg)](https://github.com/Veviloos/clickwhisper-extension/actions/workflows/ci.yml)
 [![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)](#install-macos)
 
 You send a message to your own Telegram bot, something like "find the opening hours of the library on example.org

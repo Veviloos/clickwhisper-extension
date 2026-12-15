@@ -222,7 +222,7 @@ describe('providers', () => {
   it('OpenRouter sends its headers', async () => {
     const r = await capture({ kind: 'openrouter', modelName: 'anthropic/claude-sonnet-5.5', apiKey: 'or' });
     expect(r.url).toBe('https://openrouter.ai/api/v1/chat/completions');
-    expect(r.headers.get('http-referer')).toBe('https://github.com/Veviloos/clickwhisper');
+    expect(r.headers.get('http-referer')).toBe('https://github.com/Veviloos/clickwhisper-extension');
     expect(r.headers.get('x-title')).toBe('Clickwhisper');
   });
 });

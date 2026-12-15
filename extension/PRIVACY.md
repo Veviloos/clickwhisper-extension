@@ -34,4 +34,4 @@ including `~/clickwhisper`, to the Trash.
 
 ## Changes
 
-Changes to this page are made in the repository: https://github.com/Veviloos/clickwhisper
+Changes to this page are made in the repository: https://github.com/Veviloos/clickwhisper-extension
