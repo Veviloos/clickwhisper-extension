@@ -35,7 +35,7 @@ input, textarea { font: inherit; color: inherit; }
 .sidebar { width: 264px; flex: none; background: var(--side); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 0 10px 10px; }
 .side-top { height: 52px; display: flex; align-items: center; justify-content: flex-end; flex: none; }
 .brand { padding: 2px 10px 14px; }
-.brand img { height: 22px; display: block; }
+.brand img { height: 38px; display: block; }
 .wm-light { display: none !important; }
 [data-theme='light'] .wm-light { display: block !important; }
 [data-theme='light'] .wm-dark { display: none !important; }
