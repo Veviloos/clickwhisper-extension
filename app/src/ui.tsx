@@ -19,6 +19,11 @@ export const I = {
   check: 'M5 12l5 5 9-10',
   x: 'M6 6l12 12M18 6L6 18',
   code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
+  slash: 'M5 4h14v16H5zM14 8l-4 8',
+  right: 'M10 7l5 5-5 5',
+  shield: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM10 12h4v4h-4zM10.5 12v-1.5a1.5 1.5 0 0 1 3 0V12',
+  laptop: 'M5 6h14v9H5zM3 18h18',
+  note: 'M5 4h14v11l-5 5H5zM14 20v-5h5',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
 };
 

@@ -165,6 +165,22 @@ export const firstWord = (cmd: string) => cmd.trim().split(/\s+/)[0] ?? '';
 /** Only plain commands may run on a remembered "always": no chaining, pipes, substitution or redirection that could smuggle in another program. */
 export const rememberable = (cmd: string) => !!firstWord(cmd) && !dangerous(cmd) && !/[;&|`$<>\n\\()]/.test(cmd);
 
+const READS = new Set(['ls', 'cat', 'head', 'tail', 'pwd', 'wc', 'grep', 'rg', 'file', 'stat', 'du', 'which', 'tree', 'echo', 'diff']);
+const GIT_READS = new Set(['status', 'log', 'diff', 'show', 'branch', 'remote', 'rev-parse', 'ls-files', 'blame']);
+const FILE_OPS = new Set(['mkdir', 'touch', 'mv', 'cp']);
+/**
+ * Like Claude Code's "Accept edits": read-only commands and the common file commands (mkdir, touch, mv, cp) run without
+ * asking. Only plain commands count (no chaining, pipes or redirection); find without -delete/-exec counts as reading.
+ */
+export function noAskInEdits(cmd: string) {
+  if (!rememberable(cmd)) return false;
+  const [w, sub] = cmd.trim().split(/\s+/);
+  if (READS.has(w) || FILE_OPS.has(w)) return true;
+  if (w === 'git') return GIT_READS.has(sub ?? '');
+  if (w === 'find') return !/\s-(delete|exec|execdir|ok|fprint)/.test(cmd);
+  return false;
+}
+
 /** Marks a diff step or permission text, so the window draws it in colour (green added, red removed). */
 export const DIFF_MARK = '@@diff ';
 

@@ -15,14 +15,16 @@ export type ToolResult = {
 export type Answer = 'once' | 'always' | 'deny';
 export type Ask = { title: Label; text?: string; always?: Label };
 
-/** How edits are handled, like Claude Code: ask first, accept edits, or plan (read only until a plan is approved). */
-export type Mode = 'ask' | 'edits' | 'plan';
+/** Permission modes, like Claude Code: auto (a check decides), ask = Manual, accept edits, plan (read only until approved), bypass. */
+export type Mode = 'auto' | 'ask' | 'edits' | 'plan' | 'bypass';
 
 export type Ctx = {
   chatId: string;
   mode: Mode;
   /** Changes the chat's mode (e.g. after a plan is approved); the window follows. */
   setMode(m: Mode): void;
+  /** Auto mode: a quick check by the model whether an action is clearly fine for what the person asked. */
+  judge(action: string): Promise<boolean>;
   /** Runs a helper agent with read-only tools on a task and returns its report. */
   subagent(task: string): Promise<string>;
   /** The folder this chat works in (Code), if any. Absolute and existing. */

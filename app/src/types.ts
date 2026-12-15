@@ -3,7 +3,7 @@ export type Attachment = { name: string; kind: 'image' | 'text'; mime: string; d
 export type Msg = { role: 'user' | 'assistant'; text: string; at: number; attachments?: Attachment[]; streaming?: boolean; stopped?: boolean; error?: string | boolean; tools?: ToolRun[]; cites?: Cite[]; todos?: Todo[] };
 export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' };
 /** Like Claude Code: ask before edits, accept edits, or plan first. */
-export type Mode = 'ask' | 'edits' | 'plan';
+export type Mode = 'auto' | 'ask' | 'edits' | 'plan' | 'bypass';
 /** Sources backing the text just before `at` (an offset in the reply's text), shown as a chip there. */
 export type Cite = { at: number; sources: Source[] };
 export type Source = { url: string; title: string };
@@ -29,7 +29,8 @@ export type ToolEvent = {
 export type Chat = { id: string; title: string; model: string; createdAt: number; updatedAt: number; messages: Msg[]; projectId?: string; folder?: string; mode?: Mode };
 export type Project = { id: string; name: string; instructions: string; files: { name: string; text: string }[]; createdAt: number; updatedAt: number };
 export type Theme = 'system' | 'light' | 'dark';
-export type Settings = { name: string; theme: Theme; defaultModel: string; language: 'en' | 'el' };
+/** allowBypass: "Bypass permissions" may be chosen in Code (Settings → Code). trustedFolders: folders trusted for Code; folderModes: the mode last picked per folder. */
+export type Settings = { name: string; theme: Theme; defaultModel: string; language: 'en' | 'el'; allowBypass?: boolean; trustedFolders?: string[]; folderModes?: Record<string, Mode> };
 export type Model = { provider: string; id: string; name: string };
 export type Provider = { id: string; name: string; base: string; needsKey: boolean; needsUrl: boolean; url: string; hasKey: boolean; configured: boolean };
 export type ChatEvent = { text?: string; done?: boolean; stopped?: boolean; error?: string; tool?: ToolEvent; cite?: Source[]; artifact?: Artifact; todos?: Todo[]; mode?: Mode };

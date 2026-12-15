@@ -22,6 +22,8 @@ const SUGGESTIONS = [
   ['Brainstorm', 'Give me ten names for a small coffee shop'],
 ];
 type View = 'chat' | 'history' | 'projects' | 'project' | 'plugins';
+/** Like the Claude app: Chat and Code, switched at the top of the sidebar. Code chats are the ones with a folder. */
+type Surface = 'chat' | 'code';
 type Picker = { value: string; onChange(v: string): void; models: Model[]; errors: Record<string, string>; names: Record<string, string>; onManage(): void };
 
 function useSystemDark() {
@@ -60,7 +62,10 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [draftModel, setDraftModel] = useState<string | null>(null);
   const [draftFolder, setDraftFolder] = useState<string | undefined>(undefined);
-  const [draftMode, setDraftMode] = useState<Mode>('ask');
+  const [draftMode, setDraftMode] = useState<Mode>('auto');
+  const [surface, setSurface] = useState<Surface>('chat');
+  const [trustAsk, setTrustAsk] = useState<string | null>(null);
+  const [instrFor, setInstrFor] = useState<string | null>(null);
   const [panel, setPanel] = useState<Artifact | null>(null);
   const [streaming, setStreaming] = useState<{ reqId: string; chatId: string } | null>(null);
   const streamRef = useRef(streaming);
@@ -120,8 +125,13 @@ export default function App() {
   const openSettings = (tab: Tab = 'general') => setSettingsTab(tab);
   const picker: Picker = { value: model, onChange: setModel, models, errors: anyProvider ? modelList?.errors ?? {} : {}, names, onManage: () => openSettings('providers') };
 
-  const newChat = () => { setCurrentId(null); setView('chat'); setDraftModel(null); setDraftFolder(undefined); setPanel(null); };
-  const openChat = (id: string) => { setCurrentId(id); setView('chat'); setPanel(null); };
+  const newChat = () => { setCurrentId(null); setView('chat'); setDraftModel(null); setDraftFolder(undefined); setDraftMode('auto'); setPanel(null); };
+  const openChat = (id: string) => {
+    const c = chats.find((x) => x.id === id);
+    if (c) setSurface(c.folder ? 'code' : 'chat');
+    setCurrentId(id); setView('chat'); setPanel(null);
+  };
+  const switchSurface = (s: Surface) => { if (s !== surface) { setSurface(s); newChat(); } };
   const openProject = (id: string) => { setProjectId(id); setView('project'); setDraftModel(null); };
   const renameChat = (id: string, title: string) => setChats((cs) => cs.map((c) => (c.id === id ? { ...c, title } : c)));
   const deleteChat = (id: string) => {
@@ -151,7 +161,7 @@ export default function App() {
     if (streamRef.current) return;
     const now = Date.now();
     const base: Chat = (!inProject && inChat ? current : null)
-      ?? { id: crypto.randomUUID(), title: titleFrom(text || attachments[0]?.name || ''), model, createdAt: now, updatedAt: now, messages: [], projectId: inProject, ...(draftFolder ? { folder: draftFolder, mode: draftMode } : {}) };
+      ?? { id: crypto.randomUUID(), title: titleFrom(text || attachments[0]?.name || ''), model, createdAt: now, updatedAt: now, messages: [], projectId: inProject, ...(surface === 'code' && draftFolder ? { folder: draftFolder, mode: draftMode } : {}) };
     const user: Msg = { role: 'user', text, at: now, ...(attachments.length ? { attachments } : {}) };
     const chat: Chat = { ...base, model: pick(base.model), updatedAt: now, messages: [...base.messages, user, { role: 'assistant', text: '', at: now, streaming: true }] };
     setChats((cs) => [chat, ...cs.filter((c) => c.id !== chat.id)]);
@@ -170,7 +180,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && streamRef.current && !settingsTab) return stop();
       if (!e.metaKey && !e.ctrlKey) return;
-      if (e.key === 'n') { e.preventDefault(); newChat(); }
+      if (e.key === 'n' && !e.shiftKey) { e.preventDefault(); newChat(); }
       else if (e.key === ',') { e.preventDefault(); openSettings(); }
       else if (e.key === '\\') { e.preventDefault(); setCollapsed((v) => !v); }
     };
@@ -184,11 +194,30 @@ export default function App() {
   const setFolder = (f: string | undefined) =>
     inChat ? setChats((cs) => cs.map((c) => (c.id === current.id ? { ...c, folder: f } : c))) : setDraftFolder(f);
   const mode: Mode = (inChat ? current.mode : draftMode) ?? 'ask';
-  const setMode = (m: Mode) =>
-    inChat ? setChats((cs) => cs.map((c) => (c.id === current.id ? { ...c, mode: m } : c))) : setDraftMode(m);
+  // Like Claude: the mode picked is remembered for the folder.
+  const setMode = (m: Mode) => {
+    if (inChat) setChats((cs) => cs.map((c) => (c.id === current.id ? { ...c, mode: m } : c))); else setDraftMode(m);
+    if (folder) setSettings((s) => ({ ...s, folderModes: { ...s.folderModes, [folder]: m } }));
+  };
+  const useFolder = (f: string) => {
+    setFolder(f);
+    if (!inChat) setDraftMode(settings.folderModes?.[f] ?? 'auto');
+  };
+  // Like Claude: a folder used for the first time is trusted first.
+  const chooseFolder = async (f?: string) => {
+    const picked = f ?? await window.api.invoke('code:pickFolder');
+    if (typeof picked !== 'string') return;
+    if (settings.trustedFolders?.includes(picked)) useFolder(picked); else setTrustAsk(picked);
+  };
+  const recent = [...new Set([...chats].sort((a, b) => b.updatedAt - a.updatedAt).map((c) => c.folder).filter((f): f is string => !!f))].slice(0, 6);
+  const isCode = surface === 'code' && (view === 'chat' || view === 'history');
   const composer = (key: string, placeholder: string, inProject?: string) => (
     <Composer key={key} onSend={(t, a) => send(t, a, inProject)} onStop={stop} streaming={!!streaming} picker={picker} placeholder={placeholder}
-      folder={folder} onFolder={setFolder} mode={mode} onMode={setMode} />
+      code={isCode ? {
+        folder, recent, mode, onMode: setMode, onChoose: chooseFolder, allowBypass: !!settings.allowBypass,
+        onAllowBypass: () => openSettings('code'), onPlugins: () => setView('plugins'),
+        onInstructions: !inChat && folder ? () => setInstrFor(folder) : undefined,
+      } : undefined} />
   );
   const toggle = (
     <button className="icon-btn nodrag" onClick={() => setCollapsed((v) => !v)} title={t('Toggle sidebar (⌘\\)')} aria-label={t('Toggle sidebar (⌘\\)')}>
@@ -196,10 +225,11 @@ export default function App() {
     </button>
   );
   const chatProject = current?.projectId ? projects.find((p) => p.id === current.projectId) : undefined;
-  const title = { history: t('Chats'), projects: t('Projects'), project: project?.name ?? '', chat: current?.title ?? '', plugins: t('Plugins') }[view];
+  const title = { history: t(surface === 'code' ? 'Sessions' : 'Chats'), projects: t('Projects'), project: project?.name ?? '', chat: current?.title ?? (surface === 'code' ? t('New session') : ''), plugins: t('Plugins') }[view];
+  const shown = chats.filter((c) => !!c.folder === (surface === 'code'));
 
   let body;
-  if (view === 'history') body = <History chats={chats} names={names} models={models} onOpen={openChat} onNew={newChat} onDelete={deleteChat} />;
+  if (view === 'history') body = <History chats={shown} names={names} models={models} onOpen={openChat} onNew={newChat} onDelete={deleteChat} />;
   else if (view === 'plugins') body = <PluginsPage />;
   else if (view === 'projects') body = <ProjectsList projects={projects} chats={chats} onOpen={openProject} onNew={newProject} />;
   else if (view === 'project' && project) {
@@ -208,7 +238,14 @@ export default function App() {
         onChange={(patch) => updateProject(project.id, patch)} onDelete={() => deleteProject(project.id)} onOpenChat={openChat} />
     );
   } else if (current) body = <Thread chat={current} composer={composer(current.id, t('Reply…'))} onOpen={setPanel} />;
-  else {
+  else if (surface === 'code') {
+    body = (
+      <div className="welcome code">
+        <h1>{t('Welcome, {name}', { name: settings.name === 'You' ? t('You') : settings.name })}</h1>
+        {composer('code-new', t('Describe a task or ask a question'))}
+      </div>
+    );
+  } else {
     body = (
       <div className="welcome">
         <h1><Mark size={34} className="dot" />{t(greeting())}, {settings.name === 'You' ? t('You') : settings.name}</h1>
@@ -226,8 +263,8 @@ export default function App() {
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '')}>
       {!collapsed && (
-        <Sidebar chats={chats} currentId={view === 'chat' ? currentId : null} view={view} name={settings.name === 'You' ? t('You') : settings.name}
-          toggle={toggle} onNew={newChat} onOpen={openChat} onHistory={() => setView('history')} onProjects={() => setView('projects')} onPlugins={() => setView('plugins')}
+        <Sidebar chats={shown} currentId={view === 'chat' ? currentId : null} view={view} name={settings.name === 'You' ? t('You') : settings.name}
+          surface={surface} onSurface={switchSurface} toggle={toggle} onNew={newChat} onOpen={openChat} onHistory={() => setView('history')} onProjects={() => setView('projects')} onPlugins={() => setView('plugins')}
           onRename={renameChat} onDelete={deleteChat} onSettings={() => openSettings()} />
       )}
       <main className="main">
@@ -241,6 +278,14 @@ export default function App() {
         {body}
       </main>
       {panel && view === 'chat' && <ArtifactPanel a={panel} dark={dark} onClose={() => setPanel(null)} />}
+      {trustAsk && (
+        <TrustDialog folder={trustAsk} onCancel={() => setTrustAsk(null)} onTrust={() => {
+          setSettings((s) => ({ ...s, trustedFolders: [...(s.trustedFolders ?? []).filter((x) => x !== trustAsk), trustAsk] }));
+          useFolder(trustAsk);
+          setTrustAsk(null);
+        }} />
+      )}
+      {instrFor && <InstructionsDialog folder={instrFor} onClose={() => setInstrFor(null)} />}
       {settingsTab && (
         <SettingsModal tab={settingsTab} settings={settings} setSettings={setSettings}
           providers={providers} models={anyProvider ? modelList?.models ?? [] : [DEMO]} modelErrors={modelList?.errors ?? {}}
@@ -256,6 +301,46 @@ export default function App() {
   );
 }
 
+/** Like Claude Code's "Trust this workspace?" before a folder is used the first time. */
+function TrustDialog({ folder, onCancel, onTrust }: { folder: string; onCancel(): void; onTrust(): void }) {
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="dialog" role="dialog" aria-label={t('Trust this workspace?')}>
+        <h3>{t('Trust this workspace?')}</h3>
+        <p>{t('Clickwhisper can read, write or run files in this folder. Only continue if you trust this workspace.')}</p>
+        <code className="dialog-path">{folder}</code>
+        <div className="dialog-actions">
+          <button className="btn" onClick={onCancel} autoFocus>{t('Cancel')}</button>
+          <button className="btn primary" onClick={onTrust}>{t('Trust workspace')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** "Add instructions", like Claude: the folder's CLAUDE.md, which every session in it reads first. */
+function InstructionsDialog({ folder, onClose }: { folder: string; onClose(): void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [problem, setProblem] = useState('');
+  useEffect(() => { window.api.invoke('code:readInstructions', folder).then((x) => setText(typeof x === 'string' ? x : ''), () => setText('')); }, [folder]);
+  const save = () => window.api.invoke('code:writeInstructions', folder, text ?? '').then(onClose, (e) => setProblem(String(e?.message ?? e)));
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog wide" role="dialog" aria-label={t('Instructions')}>
+        <h3>{t('Instructions for {name}', { name: folder.split('/').filter(Boolean).pop() ?? folder })}</h3>
+        <p className="muted">{t('Saved as CLAUDE.md in the folder. Every session in this folder reads it first.')}</p>
+        <textarea className="dialog-text" value={text ?? ''} disabled={text === null} autoFocus onChange={(e) => setText(e.target.value)}
+          placeholder={t('For example: answer in Greek, run the tests after every change.')} />
+        {problem && <p className="problem">{problem}</p>}
+        <div className="dialog-actions">
+          <button className="btn" onClick={onClose}>{t('Cancel')}</button>
+          <button className="btn primary" onClick={save} disabled={text === null}>{t('Save')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const ARTIFACT_KIND = { html: 'Page', markdown: 'Document', svg: 'Picture', code: 'Code', mermaid: 'Diagram' } as const;
 
 function greeting() {
@@ -264,20 +349,26 @@ function greeting() {
 }
 
 function Sidebar(p: {
-  chats: Chat[]; currentId: string | null; view: View; name: string; toggle: React.ReactNode;
+  chats: Chat[]; currentId: string | null; view: View; name: string; toggle: React.ReactNode; surface: Surface; onSurface(s: Surface): void;
   onNew(): void; onOpen(id: string): void; onHistory(): void; onProjects(): void; onPlugins(): void; onRename(id: string, t: string): void; onDelete(id: string): void; onSettings(): void;
 }) {
   const [q, setQ] = useState('');
   const groups = groupChats(p.chats.filter((c) => c.title.toLowerCase().includes(q.trim().toLowerCase())));
   return (
     <aside className="sidebar">
-      <div className="side-top drag">{p.toggle}</div>
+      <div className="side-top drag">
+        {p.toggle}
+        <div className="surface-switch nodrag" role="radiogroup" aria-label={t('Mode')}>
+          <button role="radio" aria-checked={p.surface === 'chat'} className={p.surface === 'chat' ? 'on' : ''} onClick={() => p.onSurface('chat')} title={t('Chat')} aria-label={t('Chat')}><Icon d={I.chats} size={16} /></button>
+          <button role="radio" aria-checked={p.surface === 'code'} className={p.surface === 'code' ? 'on' : ''} onClick={() => p.onSurface('code')} title={t('Code')} aria-label={t('Code')}><Icon d={I.code} size={16} /></button>
+        </div>
+      </div>
       <div className="brand">
         <img className="wm-dark" src={wordmarkDark} alt="Clickwhisper" />
         <img className="wm-light" src={wordmarkLight} alt="Clickwhisper" />
       </div>
-      <button className="side-item new" onClick={p.onNew}><span className="plus"><Icon d={I.plus} size={14} /></span>{t('New chat')}</button>
-      <button className={'side-item' + (p.view === 'history' ? ' active' : '')} onClick={p.onHistory}><Icon d={I.chats} />{t('Chats')}</button>
+      <button className="side-item new" onClick={p.onNew}><span className="plus"><Icon d={I.plus} size={14} /></span>{t(p.surface === 'code' ? 'New session' : 'New chat')}</button>
+      <button className={'side-item' + (p.view === 'history' ? ' active' : '')} onClick={p.onHistory}><Icon d={I.chats} />{t(p.surface === 'code' ? 'Sessions' : 'Chats')}</button>
       <button className={'side-item' + (p.view === 'projects' || p.view === 'project' ? ' active' : '')} onClick={p.onProjects}><Icon d={I.folder} />{t('Projects')}</button>
       <button className={'side-item' + (p.view === 'plugins' ? ' active' : '')} onClick={p.onPlugins}><Icon d={I.plug} />{t('Plugins')}</button>
       <label className="side-search"><Icon d={I.search} size={14} /><input placeholder={t('Search chats')} value={q} onChange={(e) => setQ(e.target.value)} /></label>
@@ -291,7 +382,7 @@ function Sidebar(p: {
             ))}
           </div>
         ))}
-        {!groups.length && <div className="side-empty">{t(q ? 'No matching chats' : 'Your chats will show up here')}</div>}
+        {!groups.length && <div className="side-empty">{t(q ? 'No matching chats' : p.surface === 'code' ? 'Your sessions will show up here' : 'Your chats will show up here')}</div>}
       </div>
       <button className="side-foot" onClick={p.onSettings} title={t('Settings') + ' (⌘,)'}>
         <span className="avatar">{(p.name.trim()[0] ?? 'Y').toUpperCase()}</span>
@@ -377,12 +468,36 @@ function ModelPicker({ value, onChange, models, errors, names, onManage }: Picke
   );
 }
 
-const MODES: [Mode, string][] = [['ask', 'Ask before edits'], ['edits', 'Accept edits'], ['plan', 'Plan mode']];
+/** Like Claude Code's permission modes, in the same order and words. */
+const MODES: [Mode, string, string][] = [
+  ['auto', 'Auto', 'Does lower-risk actions on its own judgement and asks before the rest'],
+  ['ask', 'Manual', 'Asks before edits and most commands'],
+  ['edits', 'Accept edits', 'Edits and deletes project files without asking'],
+  ['plan', 'Plan', 'Explores first and proposes a plan before editing'],
+  ['bypass', 'Bypass permissions', 'Runs without asking, except for dangerous commands'],
+];
+const modeName = (m: Mode) => t(MODES.find(([x]) => x === m)?.[1] ?? 'Manual');
+type CodeBar = {
+  folder?: string; recent: string[]; mode: Mode; onMode(m: Mode): void; onChoose(f?: string): void;
+  allowBypass: boolean; onAllowBypass(): void; onPlugins(): void; onInstructions?: () => void;
+};
+const folderName = (f: string) => f.split('/').filter(Boolean).pop() ?? f;
 
-function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFolder, mode, onMode }: {
-  onSend(t: string, a: Attachment[]): void; onStop(): void; streaming: boolean; picker: Picker; placeholder: string;
-  folder?: string; onFolder(f: string | undefined): void; mode: Mode; onMode(m: Mode): void;
+function Composer({ onSend, onStop, streaming, picker, placeholder, code }: {
+  onSend(t: string, a: Attachment[]): void; onStop(): void; streaming: boolean; picker: Picker; placeholder: string; code?: CodeBar;
 }) {
+  // Menus of a Code session: "+", the permission modes inside it, the folder and the environment.
+  const [menu, setMenu] = useState<null | 'plus' | 'modes' | 'folder' | 'env'>(null);
+  useEffect(() => {
+    if (!code) return;
+    // Like Claude: ⌘⇧M opens the permission mode menu.
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); setMenu('modes'); }
+      else if (e.key === 'Escape') setMenu((m) => { if (m) e.stopImmediatePropagation(); return null; });
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [!!code]);
   const [text, setText] = useState('');
   const [atts, setAtts] = useState<Attachment[]>([]);
   const [problem, setProblem] = useState('');
@@ -407,9 +522,10 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFo
     const el = ref.current;
     if (el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 240) + 'px'; }
   }, [text]);
-  const ready = (!!text.trim() || atts.length > 0) && !streaming;
+  const ready = (!!text.trim() || atts.length > 0) && !streaming && (!code || !!code.folder);
   const submit = () => { if (!ready) return; onSend(text.trim(), atts); setText(''); setAtts([]); setProblem(''); };
-  return (
+  const close = () => setMenu(null);
+  const box = (
     <div className={'composer' + (dragging ? ' dragging' : '')}>
       {dragging && <div className="drop-hint">{t('Drop images or text files to attach')}</div>}
       {atts.length > 0 && <div className="atts">{atts.map((a, i) => <AttachmentChip key={i} a={a} onRemove={() => setAtts((x) => x.filter((_, j) => j !== i))} />)}</div>}
@@ -422,7 +538,6 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFo
             if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); choose(matches[Math.min(pick, matches.length - 1)].name); return; }
             if (e.key === 'Escape') { e.preventDefault(); setMenuOff(true); return; }
           }
-          if (e.key === 'Tab' && e.shiftKey && folder) { e.preventDefault(); onMode(MODES[(MODES.findIndex(([m]) => m === mode) + 1) % MODES.length][0]); return; }
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
         }} />
       {matches.length > 0 && (
@@ -438,31 +553,95 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFo
       {problem && <div className="problem">{problem}</div>}
       <div className="composer-bar">
         <div className="bar-left">
-          <button className="icon-btn" title={t('Attach images or text files')} aria-label={t('Attach images or text files')} onClick={() => fileInput.current?.click()}><Icon d={I.clip} size={18} /></button>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = ''; }} />
-          <ModelPicker {...picker} />
-          {folder ? (
-            <span className="folder-chip" title={folder}>
-              <Icon d={I.folder} size={14} />{folder.split('/').filter(Boolean).pop()}
-              <button onClick={() => onFolder(undefined)} aria-label={t('Stop working in this folder')} title={t('Stop working in this folder')}><Icon d={I.x} size={12} /></button>
-            </span>
-          ) : null}
-          {folder ? (
-            /* Like Claude Code's modes (Shift+Tab cycles them in the message box). */
-            <select className={'mode-select mode-' + mode} value={mode} onChange={(e) => onMode(e.target.value as Mode)} aria-label={t('Mode')} title={t('Mode') + ' (Shift+Tab)'}>
-              {MODES.map(([m, l]) => <option key={m} value={m}>{t(l)}</option>)}
-            </select>
+          {code ? (
+            <div className="picker">
+              <button className="icon-btn" title={t('Add files, folders and more')} aria-label={t('Add files, folders and more')} aria-expanded={!!menu && menu !== 'folder' && menu !== 'env'}
+                onClick={() => setMenu(menu === 'plus' ? null : 'plus')}><Icon d={I.plus} size={18} /></button>
+              {(menu === 'plus' || menu === 'modes') && (
+                <>
+                  <div className="backdrop" onClick={close} />
+                  <div className="menu plus-menu">
+                    {menu === 'plus' ? (
+                      <>
+                        <button className="menu-item" onClick={() => { close(); fileInput.current?.click(); }}><span className="mi"><Icon d={I.clip} size={16} />{t('Add files or photos')}</span><span className="muted">⌘U</span></button>
+                        <button className="menu-item" onClick={() => { close(); code.onChoose(); }}><span className="mi"><Icon d={I.folder} size={16} />{t('Add folder')}</span></button>
+                        <button className="menu-item" onClick={() => { close(); setText('/'); ref.current?.focus(); }}><span className="mi"><Icon d={I.slash} size={16} />{t('Slash commands')}</span></button>
+                        <button className="menu-item" onClick={() => { close(); code.onPlugins(); }}><span className="mi"><Icon d={I.plug} size={16} />{t('Plugins')}</span><Icon d={I.right} size={14} /></button>
+                        <button className="menu-item" onClick={() => setMenu('modes')}><span className="mi"><Icon d={I.shield} size={16} />{t('Permission mode')}</span><span className="muted">{modeName(code.mode)} ›</span></button>
+                      </>
+                    ) : (
+                      <>
+                        {MODES.filter(([m]) => m !== 'bypass' || code.allowBypass).map(([m, name, desc]) => (
+                          <button key={m} role="option" aria-selected={m === code.mode} className="menu-item" onClick={() => { code.onMode(m); close(); }}>
+                            <span><b>{t(name)}{m === 'auto' && <span className="badge">{t('Default')}</span>}</b><small>{t(desc)}</small></span>
+                            {m === code.mode && <span className="tick"><Icon d={I.check} /></span>}
+                          </button>
+                        ))}
+                        {!code.allowBypass && <button className="menu-foot" onClick={() => { close(); code.onAllowBypass(); }}>{t('Allow “Bypass permissions” in Settings')}</button>}
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           ) : (
-            <button className="icon-btn" title={t('Work in a folder (Code)')} aria-label={t('Work in a folder (Code)')}
-              onClick={async () => { const f = await window.api.invoke('code:pickFolder'); if (typeof f === 'string') onFolder(f); }}>
-              <Icon d={I.code} size={18} />
-            </button>
+            <>
+              <button className="icon-btn" title={t('Attach images or text files')} aria-label={t('Attach images or text files')} onClick={() => fileInput.current?.click()}><Icon d={I.clip} size={18} /></button>
+              <ModelPicker {...picker} />
+            </>
           )}
         </div>
         {streaming
           ? <button className="send stop" onClick={onStop} aria-label={t('Stop')} title={t('Stop (Esc)')}><span className="stop-square" /></button>
           : <button className="send" disabled={!ready} onClick={submit} aria-label={t('Send')}><Icon d={I.arrowUp} size={18} /></button>}
       </div>
+    </div>
+  );
+  if (!code) return box;
+  // Like Claude Code: under the box, the folder, where it runs, and the model.
+  return (
+    <div className="code-composer">
+      {box}
+      <div className="code-row">
+        <div className="picker">
+          <button className="picker-btn" onClick={() => setMenu(menu === 'folder' ? null : 'folder')} aria-expanded={menu === 'folder'} title={code.folder}>
+            <Icon d={I.folder} size={14} />{code.folder ? folderName(code.folder) : t('Choose folder')} <Icon d={I.chevron} size={14} />
+          </button>
+          {menu === 'folder' && (
+            <>
+              <div className="backdrop" onClick={close} />
+              <div className="menu">
+                {code.recent.length > 0 && <div className="menu-group">{t('Recent')}</div>}
+                {code.recent.map((f) => (
+                  <button key={f} className="menu-item" title={f} onClick={() => { close(); code.onChoose(f); }}>
+                    <span><b>{folderName(f)}</b><small>{f}</small></span>{f === code.folder && <span className="tick"><Icon d={I.check} /></span>}
+                  </button>
+                ))}
+                <button className="menu-foot" onClick={() => { close(); code.onChoose(); }}>{t('Open folder…')}</button>
+              </div>
+            </>
+          )}
+        </div>
+        <div className="picker">
+          <button className="picker-btn" onClick={() => setMenu(menu === 'env' ? null : 'env')} aria-expanded={menu === 'env'}>
+            <Icon d={I.laptop} size={14} />{t('Local')} <Icon d={I.chevron} size={14} />
+          </button>
+          {menu === 'env' && (
+            <>
+              <div className="backdrop" onClick={close} />
+              <div className="menu">
+                <button className="menu-item" onClick={close}><span><b>{t('Local')}</b><small>{t('Runs on this Mac')}</small></span><span className="tick"><Icon d={I.check} /></span></button>
+              </div>
+            </>
+          )}
+        </div>
+        <span className="code-row-gap" />
+        <ModelPicker {...picker} />
+      </div>
+      {code.onInstructions && (
+        <button className="link-row" onClick={code.onInstructions}><Icon d={I.note} size={16} />{t('Add instructions')}</button>
+      )}
     </div>
   );
 }

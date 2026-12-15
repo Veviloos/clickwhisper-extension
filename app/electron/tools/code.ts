@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { dangerous, DIFF_MARK, editText, firstWord, lineDiff, listFiles, readText, rel, rememberable, resolveInside, runCommand, searchFiles } from './code-lib';
+import { dangerous, DIFF_MARK, editText, firstWord, lineDiff, noAskInEdits, listFiles, readText, rel, rememberable, resolveInside, runCommand, searchFiles } from './code-lib';
 import { fail, ok, type Ctx, type ToolDef, type ToolResult } from './types';
 
 /* The renderer's "choose a folder" button for a chat. */
@@ -10,6 +10,17 @@ ipcMain.handle('code:pickFolder', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
   return r.canceled ? null : r.filePaths[0] ?? null;
+});
+
+/* "Add instructions" under a new session, like Claude: the folder's CLAUDE.md, read and saved by the person. */
+const isDir = async (f: unknown) => typeof f === 'string' && path.isAbsolute(f) && (await fs.stat(f).catch(() => null))?.isDirectory() === true;
+ipcMain.handle('code:readInstructions', async (_e, folder: unknown) => {
+  if (!(await isDir(folder))) return null;
+  return fs.readFile(path.join(folder as string, 'CLAUDE.md'), 'utf8').catch(() => '');
+});
+ipcMain.handle('code:writeInstructions', async (_e, folder: unknown, text: unknown) => {
+  if (!(await isDir(folder)) || typeof text !== 'string' || text.length > 200_000) throw new Error('Could not save the instructions.');
+  await fs.writeFile(path.join(folder as string, 'CLAUDE.md'), text);
 });
 
 /* What the person allowed with "always", per chat. */
@@ -30,7 +41,8 @@ const inFolder = (f: (a: any, ctx: Ctx, root: string) => Promise<ToolResult>) =>
 /** Asks before a change, showing it as a diff like Claude Code; in "accept edits" mode it goes ahead. */
 async function mayEdit(ctx: Ctx, root: string, shown: string, diff: string) {
   const p = perms(ctx.chatId);
-  if (p.edit || ctx.mode === 'edits') return true;
+  // Like Claude Code: only Manual asks before edits inside the folder.
+  if (p.edit || ctx.mode !== 'ask') return true;
   const a = await ctx.ask({ title: { t: 'Allow Clickwhisper to edit files in {name}?', name: path.basename(root) }, text: `${DIFF_MARK}${shown}\n${diff}`, always: { t: 'Always in this chat' } });
   if (a === 'always') p.edit = true;
   return a !== 'deny';
@@ -152,7 +164,11 @@ export const codeTools: ToolDef[] = [{
     if (!command) return fail('run_command needs a command.');
     const p = perms(ctx.chatId);
     const word = firstWord(command);
-    if (!(rememberable(command) && p.words.has(word))) {
+    // Like Claude Code: Bypass runs commands without asking, Accept edits runs read-only and file commands,
+    // Auto asks only when a quick check finds the command not clearly fine. Dangerous ones always ask.
+    const skip = !dangerous(command) && (ctx.mode === 'bypass' || (ctx.mode === 'edits' && noAskInEdits(command))
+      || (ctx.mode === 'auto' && await ctx.judge(`Run this shell command in the project folder: ${command}`)));
+    if (!skip && !(rememberable(command) && p.words.has(word))) {
       const ans = await ctx.ask({
         title: { t: 'Run this command?' }, text: command,
         ...(rememberable(command) ? { always: { t: 'Always allow «{name}» commands in this chat', name: word } } : {}),

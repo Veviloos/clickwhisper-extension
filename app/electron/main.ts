@@ -157,6 +157,16 @@ async function runTool(def: ToolDef, args: any, id: string, chat: ChatState, sen
     step: (text) => { if (show) send({ tool: { id, step: String(text).slice(0, String(text).startsWith(DIFF_MARK) ? 20_000 : 300) } }); },
     setMode: (m) => { chat.mode = m; send({ mode: m }); },
     // A helper agent: its own conversation with read-only tools; its tool calls show as steps of this block.
+    // Auto mode's check: anything but a clear SAFE (or an error) means the person is asked.
+    judge: async (action) => {
+      try {
+        const said = await converse({
+          c, model, baseSystem: JUDGE_SYSTEM, bare: true, chat, tools: () => [], send: () => {}, signal, idPrefix: `${id}:judge`, search: false, text: false,
+          turns: [{ role: 'user', content: `What the person asked:\n${(chat.request ?? '').slice(0, 4000)}\n\nThe action:\n${action.slice(0, 4000)}` }],
+        });
+        return /^\W*SAFE\b/i.test(said.trim());
+      } catch { return false; }
+    },
     subagent: (task) => converse({
       c, model, baseSystem: AGENT_SYSTEM, turns: [{ role: 'user', content: task }], chat: { ...chat, mode: 'plan' },
       tools: () => allTools().filter((t) => READ_ONLY.has(t.name) && (t.available?.(chat) ?? true)),
@@ -202,7 +212,7 @@ function sampleReply(last: Turn) {
   return `This is a **sample reply**, so you can try Clickwhisper without an account.\n\n- You wrote: “${last.content.slice(0, 200)}”${files}\n- To get real answers, open **Settings → Providers** and add a key.`;
 }
 
-type ChatState = { chatId: string; folder?: string; mode: Mode };
+type ChatState = { chatId: string; folder?: string; mode: Mode; request?: string };
 
 /** The folder's own instructions, like Claude Code: CLAUDE.md (or AGENTS.md) at its top, if there is one. */
 function folderInstructions(folder?: string): string {
@@ -223,6 +233,8 @@ function folderInstructions(folder?: string): string {
 async function converse(o: {
   c: Conn; model: string; baseSystem: string; turns: Turn[]; tools: () => ToolDef[]; chat: ChatState;
   send(ev: object): void; signal: AbortSignal; idPrefix: string; search: boolean; text: boolean;
+  /** Only baseSystem as the system prompt (no memory, skills or folder instructions). */
+  bare?: boolean;
 }): Promise<string> {
   const { c, model, chat, send, signal } = o;
   let search = o.search, noTools = false, lastSaid = '';
@@ -231,7 +243,7 @@ async function converse(o: {
     // Offered again every round: approving a plan changes the mode, and with it which tools may run.
     const offered = noTools ? [] : o.tools();
     const folderNote = chat.folder ? `The working folder is "${path.basename(chat.folder)}" (${chat.folder}).` : '';
-    const system = [o.baseSystem, memoryPrompt(), offered.some((t) => t.name === 'skill') ? skillsPrompt() : '', ...offered.map((t) => t.note ?? ''),
+    const system = o.bare ? o.baseSystem : [o.baseSystem, memoryPrompt(), offered.some((t) => t.name === 'skill') ? skillsPrompt() : '', ...offered.map((t) => t.note ?? ''),
       folderNote, folderInstructions(chat.folder), search ? SEARCH_NOTE : ''].filter(Boolean).join('\n\n');
     const { url, init } = chatRequest(c, model, system, o.turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search);
     const res = await fetch(url, { ...init, signal });
@@ -302,6 +314,18 @@ async function converse(o: {
   return lastSaid;
 }
 
+/** A mode from the window; Bypass only when it is allowed in Settings (like Claude), else Manual. */
+function validMode(m: unknown): Mode {
+  if (m === 'bypass') return readData().settings?.allowBypass === true ? 'bypass' : 'ask';
+  return m === 'auto' || m === 'edits' || m === 'plan' ? m : 'ask';
+}
+ipcMain.handle('app:version', () => app.getVersion());
+
+const JUDGE_SYSTEM = 'You check one action an AI assistant wants to take on the person\'s Mac, for an "auto" permission mode. '
+  + 'Answer with exactly one word: SAFE if the action clearly serves what the person asked and cannot harm anything outside the '
+  + 'project (no deleting or overwriting outside it, no publishing, pushing, sending or paying, no downloading and running code, '
+  + 'no reading secrets, no changing system settings). Otherwise answer ASK.';
+
 const READ_ONLY = new Set(['list_files', 'read_file', 'search', 'skill']);
 const AGENT_SYSTEM = 'You are a helper agent working on one task for another assistant. Work on your own with the read-only tools '
   + 'you have (you cannot change files or run commands), then answer with a short, complete report of what you found: '
@@ -318,7 +342,8 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
   for (const t of turns as Turn[]) if (t.role === 'user' && t.content.startsWith('/')) t.content = expandSlash(t.content);
   const chat: ChatState = {
     chatId: typeof req.chatId === 'string' ? req.chatId.slice(0, 100) : reqId, folder: validFolder(req.folder),
-    mode: req.mode === 'edits' || req.mode === 'plan' ? req.mode : 'ask',
+    mode: validMode(req.mode),
+    request: [...(turns as Turn[])].reverse().find((t) => t.role === 'user')?.content,
   };
   const ac = new AbortController();
   streams.set(reqId, ac);

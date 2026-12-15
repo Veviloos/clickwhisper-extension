@@ -4,7 +4,7 @@ import { cleanError, Icon, I } from './ui';
 import { count, t } from './i18n';
 import { MemoryTab } from './MemoryTab';
 
-export type Tab = 'general' | 'appearance' | 'providers' | 'memory' | 'data';
+export type Tab = 'general' | 'appearance' | 'providers' | 'code' | 'memory' | 'data';
 export const modelKey = (m: Model) => `${m.provider}:${m.id}`;
 
 function ProviderRow({ p, error, count: n, onSave }: { p: Provider; error?: string; count: number; onSave(patch: { key?: string | null; url?: string | null }): Promise<void> }) {
@@ -41,6 +41,8 @@ export function SettingsModal(p: {
   chatCount: number; projectCount: number; onClose(): void; onClearAll(): void;
 }) {
   const [tab, setTab] = useState<Tab>(p.tab);
+  const [version, setVersion] = useState('');
+  useEffect(() => { window.api.invoke('app:version').then((v) => setVersion(String(v)), () => {}); }, []);
   const set = (patch: Partial<Settings>) => p.setSettings({ ...p.settings, ...patch });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && p.onClose();
@@ -55,10 +57,10 @@ export function SettingsModal(p: {
       <div className="modal" role="dialog" aria-label={t('Settings')}>
         <nav className="modal-nav">
           <h2>{t('Settings')}</h2>
-          {(['general', 'appearance', 'providers', 'memory', 'data'] as const).map((x) => (
+          {(['general', 'appearance', 'providers', 'code', 'memory', 'data'] as const).map((x) => (
             <button key={x} className={'nav-item' + (tab === x ? ' active' : '')} onClick={() => setTab(x)}>{t(x[0].toUpperCase() + x.slice(1))}</button>
           ))}
-          <div className="version">Clickwhisper 0.6.2</div>
+          <div className="version">Clickwhisper {version}</div>
         </nav>
         <section className="modal-body">
           <button className="icon-btn close" onClick={p.onClose} aria-label={t('Close')}><Icon d={I.x} size={18} /></button>
@@ -106,6 +108,23 @@ export function SettingsModal(p: {
                   <optgroup key={id} label={name(id)}>{ms.map((m) => <option key={modelKey(m)} value={modelKey(m)}>{m.name}</option>)}</optgroup>
                 ))}
               </select>
+            </>
+          )}
+          {tab === 'code' && (
+            <>
+              <h3>{t('Code')}</h3>
+              <label className="toggle-row">
+                <input type="checkbox" checked={!!p.settings.allowBypass} onChange={(e) => set({ allowBypass: e.target.checked })} />
+                <span><b>{t('Allow “Bypass permissions”')}</b><br /><span className="muted">{t('Adds “Bypass permissions” to the permission modes. In that mode Clickwhisper changes files and runs commands without asking (dangerous commands still ask). Use it only in folders you can restore.')}</span></span>
+              </label>
+              <h3>{t('Trusted folders')}</h3>
+              {(p.settings.trustedFolders ?? []).length ? (
+                <div className="folder-list">
+                  {(p.settings.trustedFolders ?? []).map((f) => (
+                    <div key={f}><span>{f}</span><button className="btn" onClick={() => set({ trustedFolders: (p.settings.trustedFolders ?? []).filter((x) => x !== f) })}>{t('Remove')}</button></div>
+                  ))}
+                </div>
+              ) : <p className="muted">{t('No folders yet. Clickwhisper asks before it works in a folder for the first time.')}</p>}
             </>
           )}
           {tab === 'memory' && <MemoryTab />}

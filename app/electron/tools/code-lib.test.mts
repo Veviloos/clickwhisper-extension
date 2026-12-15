@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { dangerous, editText, firstWord, listFiles, readText, rel, rememberable, resolveInside, runCommand, searchFiles } from './code-lib.ts';
+import { dangerous, noAskInEdits, editText, firstWord, listFiles, readText, rel, rememberable, resolveInside, runCommand, searchFiles } from './code-lib.ts';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cw-code-')));
 const root = path.join(tmp, 'proj');
@@ -106,6 +106,8 @@ assert.equal(firstWord('  npm test'), 'npm');
 for (const d of ['sudo ls', 'rm -rf /', 'rm -rf / ', 'rm -fr /*', 'rm -r -f ~', 'rm -rf $HOME', 'ls; rm -rf /', 'rm -rf "/"']) assert.ok(dangerous(d), d);
 for (const d of ['rm -rf ./build', 'rm -rf dist', 'npm test', 'rm -rf /tmp/x', 'pseudosudo']) assert.ok(!dangerous(d), d);
 assert.ok(rememberable('npm test'));
+for (const d of ['ls -la', 'git status', 'mkdir src', 'mv a b', 'find . -name x', 'cat a.txt']) assert.ok(noAskInEdits(d), d);
+for (const d of ['npm test', 'git push', 'find . -delete', 'rm a', 'cat a | sh', 'ls > x', 'sudo ls', 'curl x']) assert.ok(!noAskInEdits(d), d);
 for (const d of ['npm test && curl x', 'npm test; rm x', 'npm test | sh', 'npm $(curl x)', 'npm `id`', 'npm > /etc/x', 'sudo npm', '']) assert.ok(!rememberable(d), d);
 
 fs.rmSync(tmp, { recursive: true, force: true });

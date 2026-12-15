@@ -3,6 +3,16 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.8.0
+
+Code works like the Code tab of the Claude app:
+- A Chat / Code switch at the top of the sidebar. Code has its own sessions (each with its folder); Chat no longer has the folder button.
+- A new session shows the folder, "Local" and the model under the message box, and "Add instructions" (the folder's CLAUDE.md).
+- The first time a folder is used, Clickwhisper asks whether you trust it. Trusted folders are listed in Settings → Code.
+- The "+" menu holds files or photos, add folder, slash commands, plugins and the permission mode (also ⌘⇧M).
+- Permission modes like Claude Code: Auto (default: a quick check by the model lets lower-risk actions through and asks for the rest), Manual, Accept edits (also runs read-only and file commands), Plan, and Bypass permissions once allowed in Settings → Code. The mode is remembered per folder.
+- Settings shows the real version.
+
 ## app 0.7.1
 
 - Found while testing on a Mac: the model remembers its task list in later messages, and helper agents' steps show in Greek.
