@@ -1,0 +1,9 @@
+secrets.env
+config.json
+*.pem
+logs/
+run/
+downloads/
+extension-id.txt
+extension-manifest-key.txt
+node_modules/
