@@ -16,6 +16,11 @@ All notable changes to this project are written down here. The format follows
 ### Fixed
 
 - Task results no longer show raw `**` markers; the bridge sends plain text and now drops Markdown bold.
+- The native host no longer exits when the bridge restarts: it keeps Chrome's port open and connects again every 2 s,
+  so the extension needs no reload after a bridge update.
+- `install.sh` waits for the old bridge to stop before starting the new one (launchctl "5: Input/output error").
+- Tab group titles, notifications, the context-menu fallback, the stop notice and the agent's own name say
+  Clickwhisper instead of Nanobrowser.
 
 ## [0.1.0] - 2026-12-15
 

@@ -15,6 +15,7 @@ import { summarise } from '../compaction';
 import type { ResolvedModel } from '../run';
 import { toolsForRun } from '../tools';
 import { FakeHost, FakeLayer, receipt, ok } from '../testing/fake-layer';
+import { PROJECT_NAME, UPSTREAM_NAME } from '../../../project.config';
 
 afterEach(async () => {
   await closeDb();
@@ -188,7 +189,8 @@ describe('a model that refuses images', () => {
 
   it("writes the catalogue's notice string", () => {
     expect(en['notice.imagesDropped']).toBe(IMAGES_DROPPED);
-    expect(en['notice.stopped']).toBe(STOPPED_BY_USER);
+    // The build puts this project's name into the UI strings (wxt.config.ts).
+    expect(en['notice.stopped'].split(UPSTREAM_NAME).join(PROJECT_NAME)).toBe(STOPPED_BY_USER);
   });
 
   it('sends the request again without its images, goes on without vision, keeps it, with one notice', async () => {

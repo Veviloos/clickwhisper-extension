@@ -1,20 +1,21 @@
-// Modified by Clickwhisper contributors, 2026: the title is the extension's own name.
+// Modified by Clickwhisper contributors, 2026: the title and the notification texts name this project (PROJECT_NAME).
 // Attention: when a run needs the user, or finishes, while no panel of its conversation is in view, a system
 // notification says so. Its text is the extension's own words and a site the extension read from the tab; never page or
 // model text. A click brings the run's tab to the front. Notifications need a permission the user may not have allowed
 // yet; without it, the toolbar badge is the only signal.
 import { siteOf } from '@src/browser-control';
 import type { OpenPrompt } from '@src/ui/protocol';
+import { PROJECT_NAME } from '../../project.config';
 
 const tabOfNotification = new Map<string, number>();
 
 const NEEDS: Record<string, (site: string) => string> = {
-  'write-card': site => `Nanobrowser asks before it changes something on ${site}.`,
-  handover: site => `Nanobrowser needs you: a step on ${site} is yours to do.`,
-  'ask-takeover': site => `Nanobrowser needs you to do a step on ${site}.`,
-  'ask-input': () => 'Nanobrowser has a question for you.',
-  'save-file': () => 'Nanobrowser asks before it saves a file.',
-  confirm: () => 'Nanobrowser has a question for you.',
+  'write-card': site => `${PROJECT_NAME} asks before it changes something on ${site}.`,
+  handover: site => `${PROJECT_NAME} needs you: a step on ${site} is yours to do.`,
+  'ask-takeover': site => `${PROJECT_NAME} needs you to do a step on ${site}.`,
+  'ask-input': () => `${PROJECT_NAME} has a question for you.`,
+  'save-file': () => `${PROJECT_NAME} asks before it saves a file.`,
+  confirm: () => `${PROJECT_NAME} has a question for you.`,
 };
 
 async function siteOfTab(tabId: number | undefined): Promise<string> {
@@ -32,7 +33,7 @@ export async function notifyNeeds(prompt: OpenPrompt, fallbackTab: number | unde
 export async function notifyFinished(conversationId: string, ok: boolean, tabId: number | undefined): Promise<void> {
   await show(
     `done-${conversationId}`,
-    ok ? 'Nanobrowser finished the task.' : 'Nanobrowser stopped before finishing.',
+    ok ? `${PROJECT_NAME} finished the task.` : `${PROJECT_NAME} stopped before finishing.`,
     tabId,
   );
 }

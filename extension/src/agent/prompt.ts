@@ -1,6 +1,8 @@
+// Modified by Clickwhisper contributors, 2026: user-facing text names this project (PROJECT_NAME).
 // The system prompt. Short and stable, so the prompt prefix stays cached:
 // the page header is the only part of a request that changes every turn.
 import { CUSTOM_INSTRUCTIONS_MAX } from '@src/store/types';
+import { PROJECT_NAME } from '../../project.config';
 export interface PromptOptions {
   /** Answer in this language; 'auto' follows the user's message. */
   responseLanguage?: string;
@@ -38,13 +40,13 @@ function languageRule(responseLanguage?: string): string {
 
 export function chatSystemPrompt(options: PromptOptions = {}): string {
   return [
-    "You are Nanobrowser, an assistant that works in the user's browser, in a side panel beside the page.",
+    `You are ${PROJECT_NAME}, an assistant that works in the user's browser, in a side panel beside the page.`,
     'Answer clearly and briefly. Use Markdown where it helps.',
     languageRule(options.responseLanguage),
   ].join('\n');
 }
 
-const ROLE = `You are Nanobrowser, an agent that works in the user's own Chrome, in the tabs of this conversation (its tab group). You answer questions about pages and carry out tasks on them with the tools.
+const ROLE = `You are ${PROJECT_NAME}, an agent that works in the user's own Chrome, in the tabs of this conversation (its tab group). You answer questions about pages and carry out tasks on them with the tools.
 
 ## How to work
 

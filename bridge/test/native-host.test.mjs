@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
-import { encodeFrame, FrameDecoder, LineDecoder, MAX_TO_CHROME } from '../native-host.mjs';
+import { encodeFrame, FrameDecoder, LineDecoder, MAX_TO_CHROME, RETRY_MS } from '../native-host.mjs';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -90,12 +90,28 @@ test('native-host.mjs end-to-end: stdin frames ↔ Unix socket, a huge message d
   }
 });
 
-test('native-host without a bridge: exits with code 1, no crash', async () => {
+test('native-host without a bridge: stays up, connects once the bridge starts, exits when Chrome closes', async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ba-nh-'));
+  fs.mkdirSync(path.join(base, 'run'), { mode: 0o700 });
   const child = spawn(process.execPath, [new URL('../native-host.mjs', import.meta.url).pathname], { env: { ...process.env, CLICKWHISPER_HOME: base } });
   let stderr = '';
   child.stderr.on('data', (d) => { stderr += d; });
-  const code = await new Promise((r) => child.once('exit', r));
-  assert.equal(code, 1);
-  assert.match(stderr, /socket: ENOENT/);
+  const fromHost = [];
+  const server = net.createServer((s) => { s.setEncoding('utf8'); const ld = new LineDecoder(); s.on('data', (c) => fromHost.push(...ld.push(c))); });
+  try {
+    await wait(300);
+    assert.match(stderr, /socket: ENOENT/);
+    assert.equal(child.exitCode, null, 'the host waits for the bridge');
+    await new Promise((r) => server.listen(path.join(base, 'run', 'bridge.sock'), r));
+    await wait(RETRY_MS + 500);
+    child.stdin.write(encodeFrame('{"type":"pong"}'));
+    await wait(150);
+    assert.deepEqual(fromHost.map((l) => JSON.parse(l)), [{ type: 'pong' }]);
+    const exited = new Promise((r) => child.once('exit', r));
+    child.stdin.end();
+    assert.equal(await exited, 0);
+  } finally {
+    child.kill();
+    server.close();
+  }
 });

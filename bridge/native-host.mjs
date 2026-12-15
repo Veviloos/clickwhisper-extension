@@ -53,32 +53,48 @@ export class LineDecoder {
 const normalize = (s) => JSON.stringify(JSON.parse(s));
 const warn = (msg) => process.stderr.write(`native-host: ${msg}\n`); // Chrome writes it to its own log
 
+export const RETRY_MS = 2000;
+
+// The socket comes and goes with the bridge (a restart, an update); the Chrome port stays open meanwhile and the
+// relay connects again, so the extension needs no reload. Messages from Chrome while the bridge is away are dropped.
 function main() {
   const base = process.env.CLICKWHISPER_HOME || path.join(os.homedir(), 'clickwhisper');
-  const sock = net.connect(path.join(base, 'run', 'bridge.sock'));
+  const sockPath = path.join(base, 'run', 'bridge.sock');
   const frames = new FrameDecoder();
-  const lines = new LineDecoder();
-  sock.setEncoding('utf8');
+  let sock = null;
+  let chromeGone = false;
 
-  sock.on('error', (e) => { warn(`socket: ${e.code || e.message}`); process.exitCode = 1; process.stdin.destroy(); });
-  sock.on('close', () => process.stdin.destroy());
-
-  sock.on('data', (chunk) => {
-    let got;
-    try { got = lines.push(chunk); } catch (e) { warn(e.message); return sock.destroy(); }
-    for (const l of got) {
-      try { process.stdout.write(encodeFrame(normalize(l))); } catch (e) { warn(`dropped message to Chrome: ${e.message}`); }
-    }
-  });
+  const open = () => {
+    if (chromeGone) return;
+    const s = net.connect(sockPath);
+    sock = s; // writes wait in the socket until it connects
+    const lines = new LineDecoder();
+    s.setEncoding('utf8');
+    s.on('error', (e) => warn(`socket: ${e.code || e.message}`));
+    s.on('close', () => {
+      if (sock === s) sock = null;
+      if (!chromeGone) setTimeout(open, RETRY_MS);
+    });
+    s.on('data', (chunk) => {
+      let got;
+      try { got = lines.push(chunk); } catch (e) { warn(e.message); return s.destroy(); }
+      for (const l of got) {
+        try { process.stdout.write(encodeFrame(normalize(l))); } catch (e) { warn(`dropped message to Chrome: ${e.message}`); }
+      }
+    });
+  };
+  open();
 
   process.stdin.on('data', (chunk) => {
     let got;
-    try { got = frames.push(chunk); } catch (e) { warn(e.message); return sock.destroy(); }
+    try { got = frames.push(chunk); } catch (e) { warn(e.message); process.exitCode = 1; return process.exit(); }
     for (const f of got) {
+      if (!sock) { warn('bridge not running, dropped a message from Chrome'); continue; }
       try { sock.write(normalize(f) + '\n'); } catch { warn('dropped invalid JSON from Chrome'); }
     }
   });
-  process.stdin.on('end', () => sock.end()); // Chrome closed the port
+  // Chrome closed the port: nothing to relay any more.
+  process.stdin.on('end', () => { chromeGone = true; sock?.end(); process.exit(); });
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();
