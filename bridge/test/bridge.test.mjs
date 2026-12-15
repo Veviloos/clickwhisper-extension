@@ -384,3 +384,10 @@ test('cost during a task: no message per reply, only the latest together with th
   await b.handleExtMessage({ type: 'result', id, ok: true, text: 'finished' });
   assert.equal(texts().at(-1), '✅ finished\n💰 $0.0050 (in 5 / out 5 tokens)');
 });
+
+test('plain() drops Markdown bold markers', async () => {
+  const { plain } = await import('../bridge.mjs');
+  assert.equal(plain('Title: **First Council** (381)'), 'Title: First Council (381)');
+  assert.equal(plain('a __b__ c'), 'a b c');
+  assert.equal(plain('2 * 3 = 6'), '2 * 3 = 6');
+});

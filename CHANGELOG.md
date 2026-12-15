@@ -13,6 +13,10 @@ All notable changes to this project are written down here. The format follows
   when a paste sends an empty Enter first. Spaces around a pasted value are dropped. An existing `config.json` or
   `secrets.env` is still left alone.
 
+### Fixed
+
+- Task results no longer show raw `**` markers; the bridge sends plain text and now drops Markdown bold.
+
 ## [0.1.0] - 2026-12-15
 
 The first public version.

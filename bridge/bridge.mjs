@@ -153,6 +153,8 @@ export function telegramApi(token, fetchImpl = fetch) {
   };
 }
 
+// Telegram gets plain text (no parse_mode), so drop Markdown bold markers the model adds.
+export const plain = (s) => String(s ?? '').replace(/\*\*(.+?)\*\*/gs, '$1').replace(/__(.+?)__/gs, '$1');
 const cut = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 const HELP = [
@@ -322,7 +324,7 @@ export class Bridge {
         this.log('task end', m.id, m.ok === true);
         const costLine = this.task.costLine;
         this.endTask();
-        return this.send(`${m.ok === true ? '✅' : '❌'} ${cut(m.text, 3800)}${costLine ? '\n' + costLine : ''}`);
+        return this.send(`${m.ok === true ? '✅' : '❌'} ${cut(plain(m.text), 3800)}${costLine ? '\n' + costLine : ''}`);
       case 'forbidden':
         return this.send(`⛔ Not allowed (${cut(m.kind, 30)}), so I didn't do it.\n${cut(m.url, 300)}\n${cut(m.detail, 1000)}`);
       case 'approval_request': return this.askApproval(m);
