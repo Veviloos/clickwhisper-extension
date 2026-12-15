@@ -177,7 +177,7 @@ async function runTool(def: ToolDef, args: any, id: string, chat: ChatState, sen
     ask: async (q, cancel) => {
       // Chat in Auto, like Claude: it goes on by itself unless a quick check finds the action unsafe. (Code tools check their own.)
       if (!chat.folder && chat.mode === 'auto' && await ctx.judge(`${label(q.title)}\n${q.text ?? ''}`)) {
-        ctx.step(`Allowed automatically: ${label(q.title)}`);
+        ctx.step(q.title.name ? `Allowed automatically: ${q.title.name}` : 'Allowed automatically');
         return 'once';
       }
       return askPerson(q, cancel);

@@ -107,7 +107,10 @@ for (const d of ['sudo ls', 'rm -rf /', 'rm -rf / ', 'rm -fr /*', 'rm -r -f ~', 
 for (const d of ['rm -rf ./build', 'rm -rf dist', 'npm test', 'rm -rf /tmp/x', 'pseudosudo']) assert.ok(!dangerous(d), d);
 assert.ok(rememberable('npm test'));
 for (const d of ['ls -la', 'git status', 'mkdir src', 'mv a b', 'find . -name x', 'cat a.txt']) assert.ok(noAskInEdits(d), d);
-for (const d of ['npm test', 'git push', 'find . -delete', 'rm a', 'cat a | sh', 'ls > x', 'sudo ls', 'curl x']) assert.ok(!noAskInEdits(d), d);
+for (const d of ['npm test', 'git push', 'find . -delete', 'rm a', 'cat a | sh', 'ls > x', 'sudo ls', 'curl x',
+  'cp a ~/.zshrc', 'mv a /etc/x', 'cp a ../b', 'mkdir ../../x', 'touch $HOME/x', 'git branch -D main', 'git remote add x y',
+  'git diff --output=x', 'git log -o x', 'find . -fprintf x y', 'find . -fls x', 'tree -o x']) assert.ok(!noAskInEdits(d), d);
+for (const d of ['mv -f src/a.js src/b.js', 'cp -r lib lib2', 'mkdir -p a/b']) assert.ok(noAskInEdits(d), d);
 for (const d of ['npm test && curl x', 'npm test; rm x', 'npm test | sh', 'npm $(curl x)', 'npm `id`', 'npm > /etc/x', 'sudo npm', '']) assert.ok(!rememberable(d), d);
 
 fs.rmSync(tmp, { recursive: true, force: true });
