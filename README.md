@@ -104,9 +104,8 @@ Greek is in [docs/install.el.md](docs/install.el.md).
 
 1. **Make a new Telegram bot.** In Telegram, open @BotFather, send `/newbot` and keep the token it gives you. Use a
    new bot, not one you already use for something else. Optionally send `/setjoingroups` and disable it.
-2. **Find your Telegram user ID** (a number, not your @name). One way: install with the ID `1`, send the bot a
-   message, and look for `rejected message from <number>` in `~/clickwhisper/logs/bridge.log`. Put that number in
-   `~/clickwhisper/config.json`.
+2. **Find your Telegram user ID.** It is a number, not your @name. In Telegram, send any message to @userinfobot: it
+   replies with your ID. Keep it for step 4.
 3. **Get Node without sudo**, if you do not have it. Download the macOS `.tar.gz` of Node 24 from nodejs.org, then:
 
    ```sh
