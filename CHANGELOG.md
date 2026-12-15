@@ -3,6 +3,13 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.6.1
+
+- Found while testing on a Mac: a plugin's skills fold under one line, descriptions show at most two lines, and the add buttons sit at the top of their sections, so a big plugin (like anthropics/skills) no longer pushes them out of reach.
+- The "/" menu also opens when the "/…" text arrives at once (pasted or set by an assistive tool).
+- Like the Claude app, the model you pick is the one new chats start with.
+- The model menu fits the window when there is little room above the message box.
+
 ## app 0.6.0
 
 - Skills, like the Claude app: folders with a SKILL.md. The model sees each skill's name and description and reads a skill (the `skill` tool) only when a task needs it. Add one from a .skill/.zip file or a folder; switch each on or off.

@@ -25,26 +25,42 @@ function useList<T>(channel: string) {
 }
 const added = (names: unknown) => (Array.isArray(names) && names.length ? t('Added: {name}', { name: names.join(', ') }) : '');
 
+function SkillRow({ s, run }: { s: Skill; run(ch: string, ...a: unknown[]): Promise<unknown> }) {
+  return (
+    <div className="memory-row">
+      <span>{s.source ? s.name : s.key}<small>{s.description}</small></span>
+      <span className="row-actions">
+        <label className="toggle" title={t(s.enabled ? 'Turn off' : 'Turn on')}>
+          <input type="checkbox" checked={s.enabled} onChange={(e) => run('skills:toggle', s.key, e.target.checked)} />
+        </label>
+        {!s.source && <button className="btn" onClick={() => confirm(t('Remove the skill “{name}”?', { name: s.key })) && run('skills:remove', s.key)}>{t('Remove')}</button>}
+      </span>
+    </div>
+  );
+}
+
 /** Settings → Capabilities → Skills: your own skills and the plugins' skills, each with an on/off switch. */
 export function SkillsSection() {
   const { rows, msg, setMsg, busy, run } = useList<Skill>('skills:list');
   return (
     <>
-      <h3>{t('Skills')}</h3>
+      <div className="section-head">
+        <h3>{t('Skills')}</h3>
+        <button className="btn" disabled={busy} onClick={async () => setMsg(added(await run('skills:add')))}>+ {t('Add a skill (.skill, .zip or folder)')}</button>
+      </div>
       <p className="muted">{t('Skills are folders of instructions for a kind of task. Clickwhisper reads a skill only when a task needs it.')}</p>
       {!rows.length && <p className="muted">{t('No skills yet.')}</p>}
-      {rows.map((s) => (
-        <div key={s.key} className="memory-row">
-          <span>{s.key}<small>{s.description}{s.source ? ' · ' + t('from {name}', { name: s.source }) : ''}</small></span>
-          <span className="row-actions">
-            <label className="toggle" title={t(s.enabled ? 'Turn off' : 'Turn on')}>
-              <input type="checkbox" checked={s.enabled} onChange={(e) => run('skills:toggle', s.key, e.target.checked)} />
-            </label>
-            {!s.source && <button className="btn" onClick={() => confirm(t('Remove the skill “{name}”?', { name: s.key })) && run('skills:remove', s.key)}>{t('Remove')}</button>}
-          </span>
-        </div>
-      ))}
-      <button className="btn" disabled={busy} onClick={async () => setMsg(added(await run('skills:add')))}>{t('Add a skill (.skill, .zip or folder)')}</button>
+      {rows.filter((s) => !s.source).map((s) => <SkillRow key={s.key} s={s} run={run} />)}
+      {/* A plugin's skills fold under one line, so a big plugin does not push everything else away. */}
+      {[...new Set(rows.filter((s) => s.source).map((s) => s.source))].map((src) => {
+        const list = rows.filter((s) => s.source === src);
+        return (
+          <details key={src} className="skill-group">
+            <summary>{t('from {name}', { name: src })} · {count(list.length, '1 skill', '{n} skills')}</summary>
+            {list.map((s) => <SkillRow key={s.key} s={s} run={run} />)}
+          </details>
+        );
+      })}
       {msg && <p className={msg.startsWith(t('Added: {name}', { name: '' })) ? 'muted' : 'problem'}>{msg}</p>}
     </>
   );
@@ -56,8 +72,16 @@ export function PluginsSection() {
   const [repo, setRepo] = useState('');
   return (
     <>
-      <h3>{t('Plugins')}</h3>
+      <div className="section-head"><h3>{t('Plugins')}</h3></div>
       <p className="muted">{t('A plugin bundles skills, “/” commands and connectors. A plugin’s connectors are added switched off: turn each one on above after checking its command.')}</p>
+      <label className="field">
+        <span>{t('From GitHub')}</span>
+        <input placeholder="owner/repo" value={repo} onChange={(e) => setRepo(e.target.value)} />
+      </label>
+      <div className="key-row">
+        <button className="btn primary" disabled={busy || !repo.trim()} onClick={async () => { const r = await run('plugins:addGithub', repo.trim()); if (r) { setRepo(''); setMsg(added(r)); } }}>{t(busy ? 'Installing…' : 'Install')}</button>
+        <button className="btn" disabled={busy} onClick={async () => setMsg(added(await run('plugins:addFile')))}>{t('From a file or folder')}</button>
+      </div>
       {!rows.length && <p className="muted">{t('No plugins yet.')}</p>}
       {rows.map((p) => (
         <div key={p.name} className="memory-row">
@@ -72,14 +96,6 @@ export function PluginsSection() {
           </span>
         </div>
       ))}
-      <label className="field">
-        <span>{t('From GitHub')}</span>
-        <input placeholder="owner/repo" value={repo} onChange={(e) => setRepo(e.target.value)} />
-      </label>
-      <div className="key-row">
-        <button className="btn primary" disabled={busy || !repo.trim()} onClick={async () => { const r = await run('plugins:addGithub', repo.trim()); if (r) { setRepo(''); setMsg(added(r)); } }}>{t(busy ? 'Installing…' : 'Install')}</button>
-        <button className="btn" disabled={busy} onClick={async () => setMsg(added(await run('plugins:addFile')))}>{t('From a file or folder')}</button>
-      </div>
       {msg && <p className={msg.startsWith(t('Added: {name}', { name: '' })) ? 'muted' : 'problem'}>{msg}</p>}
     </>
   );

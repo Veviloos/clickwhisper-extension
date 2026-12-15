@@ -60,7 +60,7 @@ export function SettingsModal(p: {
           {(['general', 'appearance', 'providers', 'memory', 'connectors', 'data'] as const).map((x) => (
             <button key={x} className={'nav-item' + (tab === x ? ' active' : '')} onClick={() => setTab(x)}>{x === 'connectors' ? t('Capabilities') : t(x[0].toUpperCase() + x.slice(1))}</button>
           ))}
-          <div className="version">Clickwhisper 0.6.0</div>
+          <div className="version">Clickwhisper 0.6.1</div>
         </nav>
         <section className="modal-body">
           <button className="icon-btn close" onClick={p.onClose} aria-label={t('Close')}><Icon d={I.x} size={18} /></button>

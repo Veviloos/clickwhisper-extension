@@ -108,8 +108,11 @@ export default function App() {
   const project = projects.find((p) => p.id === projectId) ?? null;
   const inChat = view === 'chat' && current;
   const model = pick(inChat ? current.model : draftModel);
-  const setModel = (id: string) =>
-    inChat ? setChats((cs) => cs.map((c) => (c.id === current.id ? { ...c, model: id } : c))) : setDraftModel(id);
+  // Like the Claude app: the model you pick is also the one new chats start with.
+  const setModel = (id: string) => {
+    if (inChat) setChats((cs) => cs.map((c) => (c.id === current.id ? { ...c, model: id } : c))); else setDraftModel(id);
+    setSettings((s) => ({ ...s, defaultModel: id }));
+  };
   const names: Record<string, string> = { demo: t('Without a provider'), ...Object.fromEntries(providers.map((p) => [p.id, p.name])) };
   const openSettings = (tab: Tab = 'general') => setSettingsTab(tab);
   const picker: Picker = { value: model, onChange: setModel, models, errors: anyProvider ? modelList?.errors ?? {} : {}, names, onManage: () => openSettings('providers') };
@@ -324,6 +327,15 @@ function ModelPicker({ value, onChange, models, errors, names, onManage }: Picke
   const shown = models.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(needle));
   const groups = [...new Set(shown.map((m) => m.provider))];
   const close = () => { setOpen(false); setQ(''); };
+  // The menu opens upwards; on the welcome screen there is little room above, so the list is made to fit the window.
+  const menuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const m = menuRef.current, list = m?.querySelector<HTMLElement>('.menu-scroll');
+    if (!m || !list) return;
+    list.style.maxHeight = '';
+    const over = 12 - m.getBoundingClientRect().top;
+    if (over > 0) list.style.maxHeight = Math.max(120, list.getBoundingClientRect().height - over) + 'px';
+  }, [open, shown.length]);
   return (
     <div className="picker">
       <button className="picker-btn" onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}>
@@ -332,7 +344,7 @@ function ModelPicker({ value, onChange, models, errors, names, onManage }: Picke
       {open && (
         <>
           <div className="backdrop" onClick={close} />
-          <div className="menu">
+          <div className="menu" ref={menuRef}>
             {models.length > 8 && <input className="menu-search" autoFocus placeholder={t('Search models')} value={q} onChange={(e) => setQ(e.target.value)} />}
             <div className="menu-scroll" role="listbox">
               {groups.map((g) => (
@@ -371,7 +383,8 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFo
   const [pick, setPick] = useState(0);
   const [menuOff, setMenuOff] = useState(false);
   const slash = /^\/([^\s]*)$/.exec(text);
-  useEffect(() => { if (slash && text === '/') window.api.invoke('commands:list').then((c) => setCmds(c as typeof cmds), () => setCmds([])); }, [text === '/']);
+  // Loaded each time the menu opens (also when the "/…" text arrives at once, e.g. pasted).
+  useEffect(() => { if (slash) window.api.invoke('commands:list').then((c) => setCmds(c as typeof cmds), () => setCmds([])); }, [!!slash]);
   const matches = slash && !menuOff ? cmds.filter((c) => c.name.includes(slash[1].toLowerCase())).slice(0, 8) : [];
   const choose = (name: string) => { setText(`/${name} `); setPick(0); ref.current?.focus(); };
   const add = async (files: FileList) => {
