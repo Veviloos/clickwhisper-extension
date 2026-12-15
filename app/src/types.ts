@@ -37,8 +37,8 @@ export type Theme = 'system' | 'light' | 'dark';
 export type Settings = { name: string; theme: Theme; defaultModel: string; language: 'en' | 'el'; allowBypass?: boolean; trustedFolders?: string[]; folderModes?: Record<string, Mode>;
   /** Anthropic effort (low, medium, high); unset = the model's default. chatMode: the Chat permission mode new chats start in. */
   effort?: string; chatMode?: Mode;
-  /** Anthropic's web search in chats (on unless turned off under + → More). */
-  search?: boolean };
+  /** Research (+ → Research): many web searches and a full report, like the Claude app's. Kept on until turned off. */
+  research?: boolean };
 export type Model = { provider: string; id: string; name: string };
 export type Provider = { id: string; name: string; base: string; needsKey: boolean; needsUrl: boolean; url: string; hasKey: boolean; configured: boolean };
 export type ChatEvent = { text?: string; done?: boolean; stopped?: boolean; error?: string; tool?: ToolEvent; cite?: Source[]; artifact?: Artifact; todos?: Todo[]; mode?: Mode };
@@ -53,7 +53,7 @@ declare global {
       providers(): Promise<Provider[]>;
       setProvider(id: string, patch: { key?: string | null; url?: string | null }): Promise<void>;
       models(): Promise<{ models: Model[]; errors: Record<string, string> }>;
-      start(reqId: string, req: { model: string; system: string; chatId: string; folder?: string; mode?: Mode; effort?: string; search?: boolean; memory?: boolean; hint?: string; turns: { role: Msg['role']; content: string; attachments?: Attachment[] }[] }): Promise<void>;
+      start(reqId: string, req: { model: string; system: string; chatId: string; folder?: string; mode?: Mode; effort?: string; search?: boolean; research?: boolean; memory?: boolean; hint?: string; turns: { role: Msg['role']; content: string; attachments?: Attachment[] }[] }): Promise<void>;
       stop(reqId: string): Promise<void>;
       answer(tok: string, answer: 'once' | 'always' | 'deny'): Promise<void>;
       invoke(channel: string, ...args: unknown[]): Promise<any>;

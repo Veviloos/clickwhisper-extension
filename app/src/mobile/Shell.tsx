@@ -5,12 +5,13 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { App as Cap } from '@capacitor/app';
-import { ChatMenu, History, ModelPicker, Thread, greeting, useEscape, type MobileModel } from '../App';
+import { ChatMenu, defaultEffort, EFFORTS, effortName, FAMILIES, History, Thread, greeting, useEscape, type MobileModel } from '../App';
+import { modelKey } from '../Settings';
+import { newest } from '../tools';
 import { ArtifactPanel } from '../Artifacts';
 import { readAll } from '../files';
 import { t } from '../i18n';
-import { ProjectPage } from '../Projects';
-import type { Artifact, Attachment, Chat } from '../types';
+import type { Artifact, Attachment, Chat, Model, Project } from '../types';
 import { ago, AttachmentChip, I, Icon, Mark } from '../ui';
 import { online } from '../../electron/sync-core';
 import wordmarkDark from '../brand/wordmark-dark.svg';
@@ -24,7 +25,7 @@ export function MobileShell({ m }: { m: MobileModel }) {
   const [tab, setTab] = useState<Tab>('chats');
   const [drawer, setDrawer] = useState(false);
   const [searching, setSearching] = useState(false);
-  const [sheet, setSheet] = useState<null | 'more' | 'devices' | 'chatArtifacts'>(null);
+  const [sheet, setSheet] = useState<null | 'more' | 'devices' | 'chatArtifacts' | 'model'>(null);
   const chatOpen = m.view === 'chat' && !!m.current;
   const projectOpen = m.view === 'project' && !!m.project;
 
@@ -70,7 +71,11 @@ export function MobileShell({ m }: { m: MobileModel }) {
     <button className={'m-round' + (on ? ' on' : '')} onClick={onClick} aria-label={label} title={label}><Icon d={d} size={22} /></button>
   );
   const menuBtn = iconBtn(I.menu, t('Menu'), () => setDrawer(true));
-  const modelChip = <div className="m-model"><ModelPicker {...m.picker} /></div>;
+  // Like the Claude app: the model is a small button inside the message box ("Opus 5.5 Medium").
+  const cur = m.picker.models.find((x) => modelKey(x) === m.picker.value);
+  const anth = m.picker.value.startsWith('anthropic:');
+  const researchChip = { on: m.research, off: () => m.setResearch(false) };
+  const model = { label: `${(cur?.name ?? m.picker.value.slice(m.picker.value.indexOf(':') + 1)).replace(/^Claude /, '')}${anth ? ' ' + effortName(m.picker.effort ?? defaultEffort(m.picker.value)) : ''}`, onOpen: () => setSheet('model') };
 
   let screen;
   if (searching) {
@@ -89,7 +94,6 @@ export function MobileShell({ m }: { m: MobileModel }) {
           {iconBtn(I.back, t('Back'), back)}
           <div className="m-chat-title">
             <span className="m-crumb">{c.projectId && <><Icon d={I.stack} size={18} /><span className="m-sep">/</span></>}<b>{c.incognito ? t('Incognito chat') : c.title}</b></span>
-            {!viewOnly && modelChip}
           </div>
           <span className="m-top-right">
             {iconBtn(I.laptop, t('Devices'), () => setSheet('devices'))}
@@ -102,21 +106,14 @@ export function MobileShell({ m }: { m: MobileModel }) {
         <div className="m-sheet-body m-thread">
           <Thread chat={c} hint={false} onOpen={m.setPanel} onRetry={m.retry}
             composer={viewOnly ? <p className="m-note">{t('Coding sessions run on your Mac. Starting and continuing them from the phone is coming next.')}</p>
-              : <MobileComposer key={c.id} onSend={(x, a) => m.send(x, a)} onStop={m.stop} streaming={m.streaming} placeholder={t('Reply…')} onMore={() => setSheet('more')} />} />
+              : <MobileComposer key={c.id} onSend={(x, a) => m.send(x, a)} onStop={m.stop} streaming={m.streaming} placeholder={t('Reply…')} onMore={() => setSheet('more')} model={model} research={researchChip} />} />
         </div>
       </>
     );
   } else if (projectOpen) {
-    const p = m.project!;
-    screen = (
-      <>
-        <header className="m-top">{iconBtn(I.back, t('Back'), back)}<span className="m-title">{p.name}</span><span /></header>
-        <div className="m-sheet-body">
-          <ProjectPage project={p} chats={m.chats} onChange={(x) => m.updateProject(p.id, x)} onDelete={() => m.deleteProject(p.id)} onOpenChat={openChat}
-            composer={<MobileComposer key={'p' + p.id} onSend={(x, a) => m.send(x, a, p.id)} onStop={m.stop} streaming={m.streaming} placeholder={t('Start a chat in {name}…', { name: p.name })} onMore={() => setSheet('more')} />} />
-        </div>
-      </>
-    );
+    screen = <ProjectScreen m={m} p={m.project!} onBack={back} onOpenChat={openChat}
+      composer={<MobileComposer key={'p' + m.project!.id} onSend={(x, a) => m.send(x, a, m.project!.id)} onStop={m.stop} streaming={m.streaming}
+        placeholder={t('Ask Clickwhisper')} onMore={() => setSheet('more')} model={model} research={researchChip} />} />;
   } else if (tab === 'projects') {
     const sorted = [...m.projects].sort((a, b) => b.updatedAt - a.updatedAt);
     const pinned = sorted.filter((p) => p.pinned);
@@ -177,7 +174,7 @@ export function MobileShell({ m }: { m: MobileModel }) {
         </div>
         <div className="m-bottom">
           <MobileComposer onSend={(x, a) => { setTab('chats'); m.send(x, a, undefined, 'The person started this chat from Artifacts: make what they ask for with the artifact tool.'); }}
-            onStop={m.stop} streaming={m.streaming} placeholder={t('New artifact')} />
+            onStop={m.stop} streaming={m.streaming} placeholder={t('New artifact')} model={model} research={researchChip} />
         </div>
       </>
     );
@@ -186,7 +183,7 @@ export function MobileShell({ m }: { m: MobileModel }) {
       <>
         <header className="m-top">
           {menuBtn}
-          {modelChip}
+          <span />
           <span className="m-top-right">
             {iconBtn(I.search, t('Search'), () => setSearching(true))}
             {iconBtn(I.ghost, t('Incognito chat'), () => m.setIncognito(!m.incognito), m.incognito)}
@@ -200,7 +197,7 @@ export function MobileShell({ m }: { m: MobileModel }) {
           </div>
           <div className="m-bottom">
             <MobileComposer onSend={(x, a) => m.send(x, a)} onStop={m.stop} streaming={m.streaming} placeholder={t('Ask Clickwhisper')}
-              projects={m.projects} projectId={m.draftProject} onProject={m.setDraftProject} onMore={() => setSheet('more')} />
+              projects={m.projects} projectId={m.draftProject} onProject={m.setDraftProject} onMore={() => setSheet('more')} model={model} research={researchChip} />
           </div>
         </div>
       </>
@@ -220,6 +217,7 @@ export function MobileShell({ m }: { m: MobileModel }) {
       )}
       {drawer && <Drawer m={m} onOpen={openChat} onNew={home} onClose={() => setDrawer(false)} onSettings={() => { setDrawer(false); m.openSettings(); }} />}
       {sheet === 'more' && <MoreSheet m={m} onClose={() => setSheet(null)} onDevices={() => setSheet('devices')} />}
+      {sheet === 'model' && <ModelSheet m={m} onClose={() => setSheet(null)} />}
       {sheet === 'devices' && <DevicesSheet m={m} onClose={() => setSheet(null)} />}
       {sheet === 'chatArtifacts' && m.current && (
         <Sheet title={t('Artifacts in this chat')} onClose={() => setSheet(null)}>
@@ -302,10 +300,12 @@ function Drawer({ m, onOpen, onNew, onClose, onSettings }: { m: MobileModel; onO
 }
 
 /** The pill-shaped message box: "+" (camera, photos, files, project), the text, send or stop. */
-function MobileComposer({ onSend, onStop, streaming, placeholder, projects, projectId, onProject, onMore }: {
+function MobileComposer({ onSend, onStop, streaming, placeholder, projects, projectId, onProject, onMore, model, research }: {
   onSend(text: string, a: Attachment[]): void; onStop(): void; streaming: boolean; placeholder: string;
   projects?: { id: string; name: string }[]; projectId?: string; onProject?(id?: string): void; onMore?(): void;
+  model?: { label: string; onOpen(): void }; research?: { on: boolean; off(): void };
 }) {
+  const [focused, setFocused] = useState(false);
   const [text, setText] = useState('');
   const [atts, setAtts] = useState<Attachment[]>([]);
   const [problem, setProblem] = useState('');
@@ -328,15 +328,19 @@ function MobileComposer({ onSend, onStop, streaming, placeholder, projects, proj
   return (
     <div className="m-compose-wrap">
       {problem && <div className="problem">{problem}</div>}
-      {(atts.length > 0 || project) && (
+      {(atts.length > 0 || project || research?.on) && (
         <div className="m-atts">
+          {research?.on && <span className="m-chip accent"><Icon d={I.research} size={14} />{t('Research')}<button onClick={research.off} aria-label={t('Turn off Research')}><Icon d={I.x} size={12} /></button></span>}
           {project && <span className="m-chip"><Icon d={I.stack} size={14} />{project.name}<button onClick={() => onProject?.(undefined)} aria-label={t('Remove')}><Icon d={I.x} size={12} /></button></span>}
           {atts.map((a, i) => <AttachmentChip key={i} a={a} onRemove={() => setAtts((x) => x.filter((_, j) => j !== i))} />)}
         </div>
       )}
-      <div className="m-composer">
-        <button className="m-plus" onClick={() => setMenu(menu ? null : 'plus')} aria-label={t('Add files, photos and more')} aria-expanded={!!menu}><Icon d={I.plus} size={20} /></button>
-        <textarea ref={ref} rows={1} value={text} placeholder={placeholder} aria-label={t('Message')} onChange={(e) => setText(e.target.value)} />
+      {/* Like the Claude app: a pill at rest; while writing, the text on top and "+", the model and send below. */}
+      <div className={'m-composer' + (focused || text || atts.length ? ' open' : '')}>
+        <textarea ref={ref} rows={1} value={text} placeholder={placeholder} aria-label={t('Message')} onChange={(e) => setText(e.target.value)}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />
+        <button className="m-plus" onMouseDown={(e) => e.preventDefault()} onClick={() => setMenu(menu ? null : 'plus')} aria-label={t('Add files, photos and more')} aria-expanded={!!menu}><Icon d={I.plus} size={20} /></button>
+        {model && <button className="m-model-chip" onMouseDown={(e) => e.preventDefault()} onClick={model.onOpen}>{model.label}</button>}
         {streaming
           ? <button className="m-send" onClick={onStop} aria-label={t('Stop')}><Icon d={I.stop} size={18} /></button>
           : <button className="m-send" disabled={!ready} onClick={submit} aria-label={t('Send')}><Icon d={I.arrowUp} size={20} /></button>}
@@ -417,8 +421,8 @@ function MoreSheet({ m, onClose, onDevices }: { m: MobileModel; onClose(): void;
             <button className="m-srow" onClick={onDevices}><span className="m-sicon"><Icon d={I.laptop} size={22} /></span><span className="m-row-main"><b>{t('Devices')}</b><small>{[t('This phone'), ...m.sync.devices.filter((d) => d.id !== m.sync.me).map((d) => d.name)].join(' · ')}</small></span><Icon d={I.right} size={18} /></button>
           </div>
           <div className="m-group">
-            <div className="m-srow"><span className="m-sicon"><Icon d={I.search} size={22} /></span><span className="m-row-main"><b>{t('Web search')}</b><small>{t('Anthropic models search the web for facts that change')}</small></span>
-              <Toggle on={m.searchOn} onChange={m.setSearchOn} label={t('Web search')} /></div>
+            <div className="m-srow"><span className="m-sicon"><Icon d={I.research} size={22} /></span><span className="m-row-main"><b>{t('Research')}</b>{!m.picker.value.startsWith('anthropic:') && <small>{t('Needs a Claude model')}</small>}</span>
+              <Toggle on={m.research} onChange={m.setResearch} label={t('Research')} /></div>
             <div className="m-srow"><span className="m-sicon"><Icon d={I.brain} size={22} /></span><span className="m-row-main"><b>{t('Memory')}</b>{m.current?.incognito && <small>{t('Off in incognito chats')}</small>}</span>
               <Toggle on={!!memory && !m.current?.incognito} disabled={memory === null || !!m.current?.incognito} label={t('Memory')}
                 onChange={(v) => window.api.invoke('memory:setOn', v).then(() => setMemory(v))} /></div>
@@ -457,5 +461,124 @@ function DevicesSheet({ m, onClose }: { m: MobileModel; onClose(): void }) {
         {m.syncOn && <button className="m-srow" onClick={manage}><span className="m-sicon"><Icon d={I.gear} size={22} /></span><span className="m-row-main"><b>{t('Manage devices')}</b></span><Icon d={I.right} size={18} /></button>}
       </div>
     </Sheet>
+  );
+}
+
+/** The model, like the Claude app's sheet: the main models with a line each, then Effort and More models. */
+function ModelSheet({ m, onClose }: { m: MobileModel; onClose(): void }) {
+  const p = m.picker;
+  const [view, setView] = useState<'main' | 'effort' | 'all'>('main');
+  const [q, setQ] = useState('');
+  const claude = p.models.filter((x) => x.provider === 'anthropic');
+  const main: { m: Model; desc: string }[] = claude.length
+    ? FAMILIES.map(([f, desc]) => ({ m: newest(claude, f)!, desc })).filter((x) => x.m)
+    : p.models.slice(0, 4).map((x) => ({ m: x, desc: '' }));
+  const cur = p.models.find((x) => modelKey(x) === p.value);
+  if (cur && !main.some((x) => x.m === cur)) main.unshift({ m: cur, desc: '' });
+  const anth = p.value.startsWith('anthropic:');
+  const eff = p.effort ?? defaultEffort(p.value);
+  const pick = (x: Model) => { p.onChange(modelKey(x)); onClose(); };
+  const row = (x: Model, sub: string) => (
+    <button key={modelKey(x)} className={'m-srow' + (modelKey(x) === p.value ? ' picked' : '')} onClick={() => pick(x)}>
+      <span className="m-row-main"><b>{x.name.replace(/^Claude /, '')}</b>{sub && <small>{sub}</small>}</span>{modelKey(x) === p.value && <Icon d={I.check} size={22} />}
+    </button>
+  );
+  const needle = q.trim().toLowerCase();
+  const shown = p.models.filter((x) => `${x.name} ${x.id}`.toLowerCase().includes(needle));
+  return (
+    <Sheet title={t(view === 'effort' ? 'Effort' : view === 'all' ? 'More models' : 'Model')} onClose={view === 'main' ? onClose : () => setView('main')}>
+      {view === 'main' && (
+        <>
+          <div className="m-group">{main.map((x) => row(x.m, x.desc ? t(x.desc) : ''))}{!p.models.length && <p className="m-note">{t('Loading models…')}</p>}</div>
+          {anth && <div className="m-group"><button className="m-srow" onClick={() => setView('effort')}><span className="m-row-main"><b>{t('Effort')}</b></span><span className="m-when">{effortName(eff)}</span><Icon d={I.right} size={18} /></button></div>}
+          <div className="m-group"><button className="m-srow" onClick={() => setView('all')}><span className="m-row-main"><b>{t('More models')}</b></span><Icon d={I.right} size={18} /></button></div>
+        </>
+      )}
+      {view === 'effort' && (
+        <div className="m-group">
+          {EFFORTS.map(([e, name]) => (
+            <button key={e} className={'m-srow' + (e === eff ? ' picked' : '')} onClick={() => { p.onEffort(e === defaultEffort(p.value) ? undefined : e); setView('main'); }}>
+              <span className="m-row-main"><b>{t(name)}</b>{e === defaultEffort(p.value) && <small>{t('Default')}</small>}</span>{e === eff && <Icon d={I.check} size={22} />}
+            </button>
+          ))}
+        </div>
+      )}
+      {view === 'all' && (
+        <>
+          {p.models.length > 8 && <input className="m-search wide" placeholder={t('Search models')} value={q} onChange={(e) => setQ(e.target.value)} />}
+          {[...new Set(shown.map((x) => x.provider))].map((g) => (
+            <div key={g}><div className="m-section">{p.names[g] ?? g}</div><div className="m-group">{shown.filter((x) => x.provider === g).map((x) => row(x, x.name !== x.id ? x.id : ''))}</div></div>
+          ))}
+          {Object.entries(p.errors).map(([g, e]) => <p key={g} className="m-note">{p.names[g] ?? g}: {e}</p>)}
+          <div className="m-group"><button className="m-srow" onClick={() => { onClose(); p.onManage(); }}><span className="m-row-main"><b>{t('Manage providers…')}</b></span></button></div>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+/** A project, like the Claude app: instructions, files and memory as three tiles, then its recent chats, then the message box. */
+function ProjectScreen({ m, p, onBack, onOpenChat, composer }: { m: MobileModel; p: Project; onBack(): void; onOpenChat(id: string): void; composer: React.ReactNode }) {
+  const [open, setOpen] = useState<null | 'menu' | 'instructions' | 'files'>(null);
+  const [problem, setProblem] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const chats = m.chats.filter((c) => c.projectId === p.id).sort((a, b) => b.updatedAt - a.updatedAt);
+  const add = async (f: FileList) => {
+    const { ok, problem } = await readAll(f, false);
+    if (ok.length) m.updateProject(p.id, { files: [...p.files, ...ok.map((a) => ({ name: a.name, text: a.data }))] });
+    setProblem(problem);
+  };
+  const close = () => setOpen(null);
+  return (
+    <>
+      <header className="m-top">
+        <button className="m-round" onClick={onBack} aria-label={t('Back')}><Icon d={I.back} size={22} /></button>
+        <span className="m-title">{p.name}</span>
+        <button className="m-round" onClick={() => setOpen('menu')} aria-label={t('More')}><Icon d={I.vdots} size={22} /></button>
+      </header>
+      <div className="m-sheet-body">
+        <div className="m-list m-project">
+          <div className="m-tiles">
+            <button className="m-tile" onClick={() => setOpen('instructions')}><Icon d={I.note} size={26} /><span>{t('Instructions')}</span></button>
+            <button className="m-tile" onClick={() => setOpen('files')}><Icon d={I.cards} size={26} /><span>{p.files.length === 1 ? t('1 file') : t('{n} files', { n: p.files.length })}</span></button>
+            <button className="m-tile" onClick={() => m.openSettings('memory')}><Icon d={I.brain} size={26} /><span>{t('Memory')}</span></button>
+          </div>
+          <div className="m-section">{t('Recents')}</div>
+          {chats.map((c) => (
+            <button key={c.id} className="m-row" onClick={() => onOpenChat(c.id)}><span className="m-row-main"><b>{c.title}</b></span><span className="m-when">{ago(c.updatedAt)}</span></button>
+          ))}
+          {!chats.length && <p className="m-note">{t('Start a chat below. It will use this project’s instructions and files.')}</p>}
+        </div>
+        <div className="m-bottom">{composer}</div>
+      </div>
+      {open === 'menu' && (
+        <Sheet title={p.name} onClose={close}>
+          <div className="m-group">
+            <button className="m-srow" onClick={() => { close(); const n = prompt(t('Rename'), p.name); if (n?.trim()) m.updateProject(p.id, { name: n.trim() }); }}><span className="m-sicon"><Icon d={I.pencil} size={20} /></span><b>{t('Rename')}</b></button>
+            <button className="m-srow" onClick={() => { close(); m.pinProject(p.id); }}><span className="m-sicon"><Icon d={I.pin} size={20} /></span><b>{t(p.pinned ? 'Unpin' : 'Pin')}</b></button>
+            <button className="m-srow danger" onClick={() => { close(); m.deleteProject(p.id); }}><span className="m-sicon"><Icon d={I.trash} size={20} /></span><b>{t('Delete project')}</b></button>
+          </div>
+        </Sheet>
+      )}
+      {open === 'instructions' && (
+        <Sheet title={t('Instructions')} onClose={close}>
+          <textarea className="m-textarea" autoFocus value={p.instructions} onChange={(e) => m.updateProject(p.id, { instructions: e.target.value })}
+            placeholder={t('How should replies in this project be written? e.g. “Answer in British English, keep it short.”')} />
+        </Sheet>
+      )}
+      {open === 'files' && (
+        <Sheet title={t('Files')} onClose={close}>
+          <div className="m-group">
+            {p.files.map((f, i) => (
+              <div key={i} className="m-srow"><span className="m-sicon"><Icon d={I.file} size={20} /></span><span className="m-row-main"><b>{f.name}</b></span>
+                <button className="m-pin" aria-label={t('Remove')} onClick={() => m.updateProject(p.id, { files: p.files.filter((_, j) => j !== i) })}><Icon d={I.x} size={18} /></button></div>
+            ))}
+            <button className="m-srow" onClick={() => input.current?.click()}><span className="m-sicon"><Icon d={I.plus} size={20} /></span><b>{t('Add text files')}</b></button>
+          </div>
+          {problem && <p className="m-note">{problem}</p>}
+          <input ref={input} type="file" multiple hidden onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = ''; }} />
+        </Sheet>
+      )}
+    </>
   );
 }

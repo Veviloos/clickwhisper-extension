@@ -30,7 +30,7 @@ export type MobileModel = {
   picker: Picker; artifacts: { a: Artifact; chat: Chat; at: number }[]; panel: Artifact | null; setPanel(a: Artifact | null): void;
   openSettings(tab?: Tab): void; settingsOpen: boolean; closeSettings(): void;
   draftProject?: string; setDraftProject(id?: string): void; incognito: boolean; setIncognito(v: boolean): void;
-  chatMode: Mode; setChatMode(m: Mode): void; searchOn: boolean; setSearchOn(v: boolean): void; syncOn: boolean; sync: SyncInfo;
+  chatMode: Mode; setChatMode(m: Mode): void; research: boolean; setResearch(v: boolean): void; syncOn: boolean; sync: SyncInfo;
 };
 /** Sync as the window shows it: on, working (ok) or the error, this device's id and every device heard of. */
 export type SyncInfo = { on: boolean; ok: boolean; error?: string; me: string | null; devices: { id: string; name: string; platform: 'mac' | 'android'; seen: number }[] };
@@ -242,7 +242,7 @@ export default function App() {
       .map((m) => ({ role: m.role, content: m.role === 'assistant' ? historyText(m) : m.text, ...(m.attachments ? { attachments: m.attachments } : {}) }));
     window.api.start(s.reqId, { model: chat.model, system: systemFor(projects.find((p) => p.id === chat.projectId)), chatId: chat.id, folder: chat.folder,
       mode: chat.mode ?? (chat.folder ? 'ask' : chatDefault), effort: chat.model.startsWith('anthropic:') ? settings.effort : undefined,
-      search: settings.search !== false, memory: !chat.incognito, hint, turns });
+      research: !!settings.research && chat.model.startsWith('anthropic:'), memory: !chat.incognito, hint, turns });
   }
 
   useEffect(() => {
@@ -294,6 +294,7 @@ export default function App() {
       } : undefined}
       chat={isCode ? undefined : {
         mode: chatMode, onMode: setChatMode, onPlugins: () => setView('plugins'), hint: !!inChat,
+        research: !!settings.research, onResearch: (v) => setSettings((s) => ({ ...s, research: v })),
         ...(!inChat && !inProject ? { projects, projectId: draftProject, onProject: setDraftProject } : {}),
       }} />
   );
@@ -318,7 +319,7 @@ export default function App() {
       send, stop, retry, streaming: !!streaming, picker, artifacts, panel, setPanel,
       openSettings, settingsOpen: !!settingsTab, closeSettings: () => setSettingsTab(null),
       draftProject, setDraftProject, incognito, setIncognito,
-      chatMode, setChatMode, searchOn: settings.search !== false, setSearchOn: (v) => setSettings((s) => ({ ...s, search: v })),
+      chatMode, setChatMode, research: !!settings.research, setResearch: (v) => setSettings((s) => ({ ...s, research: v })),
       syncOn: sync.on, sync,
     };
     return (
@@ -599,14 +600,14 @@ export function useEscape(open: boolean, close: () => void) {
 }
 
 /* Like the Claude app's model menu: the main models with a line on what each is for, then Effort and More models. */
-const FAMILIES: [string, string][] = [
+export const FAMILIES: [string, string][] = [
   ['fable', 'For your toughest challenges'], ['opus', 'For complex work and everyday tasks'],
   ['sonnet', 'Most efficient for simpler tasks'], ['haiku', 'Fastest for quick answers'],
 ];
-const EFFORTS: [string, string][] = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
+export const EFFORTS: [string, string][] = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
 /** Anthropic's default effort: medium on Opus 5.5 and Haiku 5.5, high on the others. */
-const defaultEffort = (key: string) => (/(opus|haiku)-5-5/.test(key) ? 'medium' : 'high');
-const effortName = (e: string) => t(EFFORTS.find(([x]) => x === e)?.[1] ?? 'High');
+export const defaultEffort = (key: string) => (/(opus|haiku)-5-5/.test(key) ? 'medium' : 'high');
+export const effortName = (e: string) => t(EFFORTS.find(([x]) => x === e)?.[1] ?? 'High');
 
 export function ModelPicker({ value, onChange, models, errors, names, onManage, effort, onEffort }: Picker) {
   const [view, setView] = useState<null | 'main' | 'effort' | 'all'>(null);
@@ -743,7 +744,7 @@ type CodeBar = {
 const folderName = (f: string) => f.split('/').filter(Boolean).pop() ?? f;
 /** Chat's row under the box, like the Claude app: the project (new chats), the model and the permission mode. */
 type ChatBar = {
-  mode: Mode; onMode(m: Mode): void; onPlugins(): void; hint?: boolean;
+  mode: Mode; onMode(m: Mode): void; onPlugins(): void; hint?: boolean; research: boolean; onResearch(v: boolean): void;
   projects?: Project[]; projectId?: string; onProject?(id?: string): void;
 };
 
@@ -837,6 +838,10 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, code, chat }
                           onClick={() => window.api.invoke('memory:setOn', !memoryOn).then(() => setMemoryOn(!memoryOn))}>
                           <span className="mi"><Icon d={I.brain} size={16} />{t('Memory')}</span>{memoryOn && <span className="tick"><Icon d={I.check} /></span>}
                         </button>
+                        <div className="menu-sep" />
+                        <button className="menu-item" role="menuitemcheckbox" aria-checked={chat.research} onClick={() => { close(); chat.onResearch(!chat.research); }}>
+                          <span className="mi"><Icon d={I.research} size={16} />{t('Research')}</span>{chat.research && <span className="tick"><Icon d={I.check} /></span>}
+                        </button>
                       </>
                     ) : menu === 'plus' && code ? (
                       <>
@@ -861,7 +866,9 @@ function Composer({ onSend, onStop, streaming, picker, placeholder, code, chat }
                 </>
               )}
             </div>
-          ) : (
+          ) : null}
+          {chat?.research && <button className="research-chip" onClick={() => chat.onResearch(false)} title={t('Turn off Research')}><Icon d={I.research} size={14} />{t('Research')}<Icon d={I.x} size={12} /></button>}
+          {code || chat ? null : (
             <>
               <button className="icon-btn" title={t('Attach images or text files')} aria-label={t('Attach images or text files')} onClick={() => fileInput.current?.click()}><Icon d={I.clip} size={18} /></button>
               <ModelPicker {...picker} />

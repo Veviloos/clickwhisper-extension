@@ -1,7 +1,7 @@
 {
   "name": "clickwhisper",
   "productName": "Clickwhisper",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "main": "dist-electron/main.js",
   "scripts": {
@@ -15,6 +15,7 @@
     "@capacitor/app": "^9.0.2",
     "@capacitor/cli": "^9.2.0",
     "@capacitor/core": "^9.2.0",
+    "@capacitor/device": "^9.0.2",
     "@electron/packager": "^20.3.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

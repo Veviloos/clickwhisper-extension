@@ -7,7 +7,7 @@
  */
 import { CapacitorHttp } from '@capacitor/core';
 import {
-  addCallParts, chatRequest, deltaOf, errorText, isProvider, modelsRequest, parseModels, PROVIDERS, splitModel, sseData, toolTurn,
+  addCallParts, chatRequest, deltaOf, errorText, RESEARCH_NOTE, RESEARCH_SEARCHES, isProvider, modelsRequest, parseModels, PROVIDERS, splitModel, sseData, toolTurn,
   type Conn, type Model, type ProviderId, type ToolCall, type ToolOut, type Turn,
 } from '../../electron/providers';
 import {
@@ -165,14 +165,14 @@ const streams = new Map<string, AbortController>();
 
 /** The same loop as converse() in the Mac's main.ts, with the phone's tools (no folders, agents or permission cards). */
 async function converse(c: Conn, model: string, baseSystem: string, turns: Turn[], effort: string | undefined, send: (ev: object) => void, signal: AbortSignal, reqId: string,
-  o: { search: boolean; memory: boolean; hint?: string }) {
-  let search = c.id === 'anthropic' && o.search, noTools = false, eff = effort;
+  o: { search: boolean; memory: boolean; hint?: string; research: boolean }) {
+  let search = c.id === 'anthropic' && (o.search || o.research), noTools = false, eff = o.research ? effort ?? 'high' : effort;
   const extra: unknown[] = [];
   for (let round = 0; round < MAX_ROUNDS; round++) {
     // An incognito chat neither reads nor writes memory.
     const offered = noTools ? [] : TOOLS.filter((x) => o.memory || x.name !== 'memory');
-    const system = [baseSystem, o.memory ? await memoryPrompt() : '', ...offered.map((t) => t.note ?? ''), search ? SEARCH_NOTE : '', o.hint ?? ''].filter(Boolean).join('\n\n');
-    const { url, init } = chatRequest(c, model, system, turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search, eff);
+    const system = [baseSystem, o.memory ? await memoryPrompt() : '', ...offered.map((t) => t.note ?? ''), search ? SEARCH_NOTE : '', search && o.research ? RESEARCH_NOTE : '', o.hint ?? ''].filter(Boolean).join('\n\n');
+    const { url, init } = chatRequest(c, model, system, turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search, eff, search && o.research ? RESEARCH_SEARCHES : 5);
     const res = await fetch(url, { ...browserInit(c, init), signal });
     if (!res.ok) {
       const text = await res.text();
@@ -247,8 +247,10 @@ let syncStatus: { ok: boolean; error?: string } = { ok: true };
 let syncTimer: ReturnType<typeof setTimeout> | undefined;
 let beat = 0, beatTimer: ReturnType<typeof setInterval> | undefined;
 const devices = new Map<string, Device>();
-/** "Samsung SM-S948B" from the WebView's user agent, else "Android phone". */
-const phoneName = () => { const m = /Android [\d.]+; ([^;)]+?)(?: Build|\))/.exec(navigator.userAgent); return m && !/^K$/.test(m[1]) ? m[1].trim() : 'Android phone'; };
+/** The phone's own name (Settings → About phone, e.g. "Galaxy S26 Ultra"), else its model, else "Android phone". */
+let phone = 'Android phone';
+import('@capacitor/device').then(({ Device }) => Device.getInfo()).then((i) => { phone = (i.name || [i.manufacturer, i.model].filter(Boolean).join(' ') || phone).trim(); }, () => {});
+const phoneName = () => phone;
 const publicStatus = () => ({ on: !!saved, url: saved?.url ?? '', ...syncStatus });
 const setStatus = (s: { ok: boolean; error?: string }) => { syncStatus = s; emitSync('sync:status', publicStatus()); };
 
@@ -418,7 +420,7 @@ window.api = {
       const c = isProvider(provider) ? await conn(provider) : null;
       if (!c) throw new Error(`${PROVIDERS[provider as ProviderId]?.name ?? 'This provider'} isn’t set up. Open Settings → Providers.`);
       await converse(c, model, req.system, req.turns as Turn[], req.effort, send, ac.signal, reqId,
-        { search: req.search !== false, memory: req.memory !== false, hint: typeof req.hint === 'string' ? req.hint.slice(0, 500) : undefined });
+        { search: req.search !== false, research: req.research === true, memory: req.memory !== false, hint: typeof req.hint === 'string' ? req.hint.slice(0, 500) : undefined });
       send({ done: true });
     } catch (e: any) {
       send(ac.signal.aborted ? { done: true, stopped: true } : { done: true, error: String(e?.message ?? e) });

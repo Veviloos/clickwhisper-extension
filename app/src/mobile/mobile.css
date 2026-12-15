@@ -2,7 +2,7 @@
 .m-app {
   --m-top: #08090A; --m-sheet: var(--side); --m-round: var(--elev2);
   position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--m-top);
-  padding-top: env(safe-area-inset-top); font-size: 16px; user-select: none;
+  padding-top: env(safe-area-inset-top); font-size: 16px; user-select: none; touch-action: pan-x pan-y; /* no pinch zoom */
 }
 [data-theme='light'] .m-app { --m-top: #DDD8CD; --m-sheet: var(--elev); --m-round: var(--elev2); }
 .android body { padding: 0; }
@@ -40,12 +40,19 @@
 .m-app:not(.with-tabs) .m-bottom { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 .m-list + .m-bottom, .m-list ~ .m-bottom { position: absolute; left: 0; right: 0; bottom: 84px; background: linear-gradient(transparent, var(--m-sheet) 30%); }
 
-/* Composer: a pill with "+", the text and send */
+/* Composer: a pill at rest ("+", text, send); while writing a card: the text on top, "+", the model and send below */
 .m-compose-wrap { position: relative; }
-.m-composer { display: flex; align-items: flex-end; gap: 8px; background: var(--m-top); border: 1px solid var(--border); border-radius: 30px; padding: 7px; }
+.m-composer { display: grid; grid-template-columns: auto auto 1fr auto; grid-template-areas: "plus text text send"; align-items: center; gap: 8px;
+  background: var(--m-top); border: 1px solid var(--border); border-radius: 30px; padding: 7px; }
+.m-composer.open { grid-template-areas: "text text text text" "plus model . send"; border-radius: 26px; padding: 10px 10px 8px; row-gap: 6px; }
 [data-theme='light'] .m-composer { background: var(--elev2); }
-.m-composer textarea { flex: 1; border: 0; outline: 0; background: none; resize: none; font-size: 17px; line-height: 1.35; padding: 10px 4px; max-height: 160px; user-select: text; }
-.m-composer.fake { width: 100%; align-items: center; text-align: left; }
+.m-composer textarea { grid-area: text; width: 100%; border: 0; outline: 0; background: none; resize: none; font-size: 17px; line-height: 1.35; padding: 10px 4px; max-height: 160px; user-select: text; }
+.m-composer.open textarea { padding: 6px 8px; }
+.m-composer .m-plus { grid-area: plus; }
+.m-composer .m-send { grid-area: send; }
+.m-model-chip { grid-area: model; display: none; justify-self: start; padding: 10px 16px; border-radius: 22px; background: var(--m-round); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.m-composer.open .m-model-chip { display: block; }
+.m-composer.fake { display: flex; width: 100%; align-items: center; text-align: left; }
 .m-ph { color: var(--muted); font-size: 17px; flex: 1; }
 .m-plus, .m-send { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--m-round); }
 .m-send { background: var(--accent); color: #111214; }
@@ -141,3 +148,18 @@
 .modal .m-group { background: var(--elev2); }
 .modal .m-sicon { background: var(--elev); }
 .m-pop .mi b { font-weight: inherit; }
+
+/* Model sheet: the picked model in the accent colour */
+.m-srow.picked, .m-srow.picked small { color: var(--accent); }
+.m-srow.danger { color: var(--danger); }
+.m-search.wide { width: 100%; margin-bottom: 12px; }
+
+/* Project page: three tiles, recent chats, the message box below */
+.m-project { padding-bottom: 20px; }
+.m-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 4px 0 8px; }
+.m-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; aspect-ratio: 1.1; border-radius: 22px; background: var(--m-round); font-size: 15px; color: var(--muted); }
+.m-tile svg { color: var(--text); }
+.m-project + .m-bottom { position: static; background: none; }
+.m-textarea { width: 100%; min-height: 40vh; border-radius: 18px; border: 1px solid var(--border); background: var(--m-round); padding: 14px; font-size: 16px; outline: 0; resize: none; user-select: text; }
+.m-project { flex: 1; }
+.m-chip.accent { background: var(--accent-soft); color: var(--accent); }

@@ -41,6 +41,8 @@ export const I = {
   stack: 'M7 4h10M5 7h14M5 10h14v10H5z',
   cards: 'M8 4h11v13H8zM5 7v13h11',
   stop: 'M8 8h8v8H8z',
+  vdots: 'M12 5h.01M12 12h.01M12 19h.01',
+  research: 'M6 3h9l4 4v6M6 3v18h7M9 8h5M9 12h4M17.5 14.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM20 20l2 2',
 };
 
 export const Icon = ({ d, size = 16 }: { d: string; size?: number }) => (

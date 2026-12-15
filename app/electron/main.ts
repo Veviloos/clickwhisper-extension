@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  addCallParts, chatRequest, deltaOf, errorText, toolTurn, type ToolOut, isProvider, modelsRequest, parseModels, PROVIDERS, splitModel, sseData,
+  addCallParts, chatRequest, deltaOf, RESEARCH_NOTE, RESEARCH_SEARCHES, errorText, toolTurn, type ToolOut, isProvider, modelsRequest, parseModels, PROVIDERS, splitModel, sseData,
   type Conn, type Model, type ProviderId, type ToolCall, type Turn,
 } from './providers';
 import { artifactTools, registerArtifactProtocol } from './tools/artifacts';
@@ -223,7 +223,7 @@ function sampleReply(last: Turn) {
   return `This is a **sample reply**, so you can try Clickwhisper without an account.\n\n- You wrote: “${last.content.slice(0, 200)}”${files}\n- To get real answers, open **Settings → Providers** and add a key.`;
 }
 
-type ChatState = { chatId: string; folder?: string; mode: Mode; request?: string; effort?: string; memory?: boolean; hint?: string };
+type ChatState = { chatId: string; folder?: string; mode: Mode; request?: string; effort?: string; memory?: boolean; hint?: string; research?: boolean };
 
 /** The folder's own instructions, like Claude Code: CLAUDE.md (or AGENTS.md) at its top, if there is one. */
 function folderInstructions(folder?: string): string {
@@ -255,8 +255,8 @@ async function converse(o: {
     const offered = noTools ? [] : o.tools();
     const folderNote = chat.folder ? `The working folder is "${path.basename(chat.folder)}" (${chat.folder}).` : '';
     const system = o.bare ? o.baseSystem : [o.baseSystem, chat.memory === false ? '' : memoryPrompt(), chat.hint ?? '', offered.some((t) => t.name === 'skill') ? skillsPrompt() : '', ...offered.map((t) => t.note ?? ''),
-      folderNote, folderInstructions(chat.folder), search ? SEARCH_NOTE : ''].filter(Boolean).join('\n\n');
-    const { url, init } = chatRequest(c, model, system, o.turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search, effort);
+      folderNote, folderInstructions(chat.folder), search ? SEARCH_NOTE : '', search && chat.research ? RESEARCH_NOTE : ''].filter(Boolean).join('\n\n');
+    const { url, init } = chatRequest(c, model, system, o.turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search, effort, search && chat.research ? RESEARCH_SEARCHES : 5);
     const res = await fetch(url, { ...init, signal });
     if (!res.ok) {
       const text = await res.text();
@@ -349,7 +349,7 @@ const AGENT_SYSTEM = 'You are a helper agent working on one task for another ass
   + 'you have (you cannot change files or run commands), then answer with a short, complete report of what you found: '
   + 'file paths with line numbers, facts, and anything uncertain. The person never sees your report directly.';
 
-ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; system?: unknown; turns?: unknown; chatId?: unknown; folder?: unknown; mode?: unknown; effort?: unknown; search?: unknown; memory?: unknown; hint?: unknown }) => {
+ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; system?: unknown; turns?: unknown; chatId?: unknown; folder?: unknown; mode?: unknown; effort?: unknown; search?: unknown; memory?: unknown; hint?: unknown; research?: unknown }) => {
   if (typeof reqId !== 'string' || streams.has(reqId)) return;
   const send = (ev: object) => { if (!e.sender.isDestroyed()) e.sender.send('chat:event', reqId, ev); };
   const turns = Array.isArray(req?.turns) ? req.turns : [];
@@ -363,8 +363,9 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
     mode: validMode(req.mode),
     request: [...(turns as Turn[])].reverse().find((t) => t.role === 'user')?.content,
     effort: typeof req.effort === 'string' && ['low', 'medium', 'high', 'xhigh', 'max'].includes(req.effort) ? req.effort : undefined,
-    memory: req.memory !== false, hint: typeof req.hint === 'string' ? req.hint.slice(0, 500) : undefined,
+    memory: req.memory !== false, hint: typeof req.hint === 'string' ? req.hint.slice(0, 500) : undefined, research: req.research === true,
   };
+  if (chat.research) chat.effort ??= 'high'; // research thinks harder by default, like Claude's
   const ac = new AbortController();
   streams.set(reqId, ac);
   const [provider, model] = splitModel(req.model);
@@ -380,7 +381,7 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
       if (!c) throw new Error(`${PROVIDERS[provider as ProviderId]?.name ?? 'This provider'} isn’t set up. Open Settings → Providers.`);
       await converse({
         c, model, baseSystem: req.system as string, turns: turns as Turn[], chat, send, signal: ac.signal, idPrefix: reqId,
-        tools: () => allTools().filter((t) => (t.available?.(chat) ?? true) && (chat.memory !== false || t.name !== 'memory')), search: c.id === 'anthropic' && req.search !== false, text: true,
+        tools: () => allTools().filter((t) => (t.available?.(chat) ?? true) && (chat.memory !== false || t.name !== 'memory')), search: c.id === 'anthropic' && (req.search !== false || req.research === true), text: true,
       });
     }
     send({ done: true });

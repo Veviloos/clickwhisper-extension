@@ -42,7 +42,14 @@ export type ToolOut = { text: string; image?: { mime: string; data: string } };
  * (see toolTurn), sent after the turns. search: Anthropic's own web search.
  */
 /** effort: Anthropic's output_config.effort (low, medium, high…); left out, the model's own default applies. */
-export function chatRequest(c: Conn, model: string, system: string, turns: Turn[], tools: ToolSpec[] = [], extra: unknown[] = [], search = false, effort?: string) {
+/** Research, like the Claude app's: many searches, then a full report with sources (with Anthropic's own web search). */
+export const RESEARCH_SEARCHES = 30;
+export const RESEARCH_NOTE = 'RESEARCH MODE (the person turned on Research): investigate the question in depth before answering. '
+  + 'Plan the sub-questions, then use web_search many times (10 to 30 searches: different angles, primary and recent sources, check facts '
+  + 'against each other). Then write a thorough, well-structured report with headings, the key findings first, numbers and dates, '
+  + 'disagreements between sources, and what is uncertain; cite sources inline. Put the report in an artifact (type markdown, title = the topic), '
+  + 'then give a short summary in the chat. Answer in the person\'s language.';
+export function chatRequest(c: Conn, model: string, system: string, turns: Turn[], tools: ToolSpec[] = [], extra: unknown[] = [], search = false, effort?: string, searches = 5) {
   let body: unknown;
   if (c.id === 'anthropic') {
     const messages = turns.map((t) => ({
@@ -60,7 +67,7 @@ export function chatRequest(c: Conn, model: string, system: string, turns: Turn[
       ...(tools.length || search ? { tools: [
         ...tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })),
         // Anthropic runs the search itself and streams the results back in the same reply.
-        ...(search ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }] : []),
+        ...(search ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: searches }] : []),
       ] } : {}),
     };
   } else {

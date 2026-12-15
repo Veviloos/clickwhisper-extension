@@ -121,6 +121,8 @@ const EL: Record<string, string> = {
   'Web search': 'Αναζήτηση στο internet',
   'Show more': 'Εμφάνιση περισσότερων',
   'Show less': 'Εμφάνιση λιγότερων',
+  'Model': 'Μοντέλο', 'Start a chat below. It will use this project’s instructions and files.': 'Ξεκίνα μια συνομιλία από κάτω. Θα χρησιμοποιεί τις οδηγίες και τα αρχεία του project.',
+  'Research': 'Έρευνα', 'Turn off Research': 'Κλείσιμο Έρευνας', 'Needs a Claude model': 'Θέλει μοντέλο Claude',
   'Sync': 'Συγχρονισμός', 'Sync code': 'Κωδικός συγχρονισμού', 'Sync server address': 'Διεύθυνση server συγχρονισμού',
   'Keeps your chats, projects, memory, settings and API keys the same on this Mac and in Clickwhisper for Android, through your own sync server. Everything is encrypted on your devices; the server cannot read it.': 'Κρατά ίδιες τις συνομιλίες, τα projects, τη μνήμη, τις ρυθμίσεις και τα κλειδιά API σε αυτό το Mac και στο Clickwhisper για Android, μέσω του δικού σου server συγχρονισμού. Όλα κρυπτογραφούνται στις συσκευές σου· ο server δεν μπορεί να τα διαβάσει.',
   'Connect': 'Σύνδεση', 'Synced with {name}': 'Συγχρονίζεται με {name}', 'Not syncing right now': 'Δεν συγχρονίζεται αυτή τη στιγμή',
