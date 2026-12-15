@@ -1,50 +1,22 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { readAll, useFileDrop } from './files';
 import { groupChats, titleFrom } from './history';
-import type { Chat, Msg, Settings, Theme } from './types';
+import Markdown from './Markdown';
+import { ProjectPage, ProjectsList, systemFor } from './Projects';
+import { modelKey, SettingsModal, type Tab } from './Settings';
+import type { Attachment, Chat, Model, Msg, Project, Provider, Settings } from './types';
+import { ago, AttachmentChip, Icon, I } from './ui';
 
-const MODELS = [
-  { id: 'claude-opus-5-5', name: 'Deep', note: 'Most capable, for complex work' },
-  { id: 'claude-sonnet-5-5', name: 'Balanced', note: 'Smart and quick for everyday tasks' },
-  { id: 'claude-haiku-5-5', name: 'Quick', note: 'Fastest, for short simple tasks' },
-];
-const modelName = (id: string) => MODELS.find((m) => m.id === id)?.name ?? 'Balanced';
-const DEFAULTS: Settings = { name: 'You', theme: 'system', defaultModel: MODELS[1].id };
+const DEMO: Model = { provider: 'demo', id: 'sample', name: 'Sample replies' };
+const DEFAULTS: Settings = { name: 'You', theme: 'system', defaultModel: 'demo:sample' };
 const SUGGESTIONS = [
   ['Write', 'Help me write a friendly note to a new neighbour'],
   ['Learn', 'Explain how vaccines train the immune system, simply'],
   ['Plan', 'Plan a week of easy, healthy dinners'],
   ['Brainstorm', 'Give me ten names for a small coffee shop'],
 ];
-
-const I = {
-  plus: 'M12 5v14M5 12h14',
-  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4.2-4.2',
-  sidebar: 'M4 5h16v14H4zM9.5 5v14',
-  sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
-  chats: 'M4 5h16v11H9l-5 4z',
-  trash: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12',
-  pencil: 'M4 20l4-1 11-11-3-3L5 16z',
-  chevron: 'M7 10l5 5 5-5',
-  arrowUp: 'M12 19V5M6 11l6-6 6 6',
-  copy: 'M9 9h10v10H9zM5 15V5h10',
-  check: 'M5 12l5 5 9-10',
-  x: 'M6 6l12 12M18 6L6 18',
-};
-const Icon = ({ d, size = 16 }: { d: string; size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d={d} />
-  </svg>
-);
-
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-function ago(t: number) {
-  const s = (Date.now() - t) / 1000;
-  if (s < 60) return 'just now';
-  if (s < 3600) return rtf.format(-Math.round(s / 60), 'minute');
-  if (s < 86400) return rtf.format(-Math.round(s / 3600), 'hour');
-  if (s < 30 * 86400) return rtf.format(-Math.round(s / 86400), 'day');
-  return new Date(t).toLocaleDateString();
-}
+type View = 'chat' | 'history' | 'projects' | 'project';
+type Picker = { value: string; onChange(v: string): void; models: Model[]; errors: Record<string, string>; names: Record<string, string>; onManage(): void };
 
 function useSystemDark() {
   const mq = useMemo(() => matchMedia('(prefers-color-scheme: dark)'), []);
@@ -57,73 +29,134 @@ function useSystemDark() {
   return dark;
 }
 
+/** Saves shortly after the last change, and right away if the window closes first. */
+function useSaved(key: 'chats' | 'projects' | 'settings', value: unknown, ready: boolean) {
+  useEffect(() => {
+    if (!ready) return;
+    const save = () => { clearTimeout(t); removeEventListener('beforeunload', save); window.api.save(key, value); };
+    const t = setTimeout(save, 300);
+    addEventListener('beforeunload', save);
+    return () => { clearTimeout(t); removeEventListener('beforeunload', save); };
+  }, [key, value, ready]);
+}
+
 export default function App() {
   const [ready, setReady] = useState(false);
   const [chats, setChats] = useState<Chat[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
-  const [hasKey, setHasKey] = useState(false);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [modelList, setModelList] = useState<{ models: Model[]; errors: Record<string, string> } | null>(null);
   const [currentId, setCurrentId] = useState<string | null>(null);
-  const [view, setView] = useState<'chat' | 'history'>('chat');
-  const [showSettings, setShowSettings] = useState(false);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [view, setView] = useState<View>('chat');
+  const [settingsTab, setSettingsTab] = useState<Tab | null>(null);
   const [collapsed, setCollapsed] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [draftModel, setDraftModel] = useState(DEFAULTS.defaultModel);
+  const [draftModel, setDraftModel] = useState<string | null>(null);
+  const [streaming, setStreaming] = useState<{ reqId: string; chatId: string } | null>(null);
+  const streamRef = useRef(streaming);
 
+  const refreshModels = () => window.api.models().then(setModelList);
   useEffect(() => {
     window.api.load().then((d) => {
-      const s = { ...DEFAULTS, ...d.settings };
       setChats(d.chats);
-      setSettings(s);
-      setDraftModel(s.defaultModel);
-      setHasKey(d.hasKey);
+      setProjects(d.projects);
+      setSettings({ ...DEFAULTS, ...d.settings });
       if (d.screenshot && d.chats[0]) setCurrentId(d.chats[0].id);
       setReady(true);
     });
+    window.api.providers().then(setProviders);
+    refreshModels();
   }, []);
-  useEffect(() => { if (ready) window.api.saveChats(chats); }, [chats, ready]);
-  useEffect(() => { if (ready) window.api.saveSettings(settings); }, [settings, ready]);
+  useSaved('chats', chats, ready);
+  useSaved('projects', projects, ready);
+  useSaved('settings', settings, ready);
+
+  useEffect(() => window.api.onChatEvent((reqId, ev) => {
+    const s = streamRef.current;
+    if (!s || s.reqId !== reqId) return;
+    setChats((cs) => cs.map((c) => c.id !== s.chatId ? c : {
+      ...c, updatedAt: Date.now(),
+      messages: c.messages.map((m, i) => i < c.messages.length - 1 ? m
+        : { ...m, text: m.text + (ev.text ?? ''), streaming: !ev.done, stopped: ev.stopped || undefined, error: ev.error ?? m.error }),
+    }));
+    if (ev.done) { streamRef.current = null; setStreaming(null); }
+  }), []);
+  const stop = () => { if (streamRef.current) window.api.stop(streamRef.current.reqId); };
 
   const sysDark = useSystemDark();
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && sysDark);
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
 
-  const current = chats.find((c) => c.id === currentId) ?? null;
-  const model = current?.model ?? draftModel;
-  const setModel = (id: string) =>
-    current ? setChats((cs) => cs.map((c) => (c.id === current.id ? { ...c, model: id } : c))) : setDraftModel(id);
+  /* Models: the real lists of the providers that are set up, or sample replies when none are. */
+  const anyProvider = providers.some((p) => p.configured);
+  const models = anyProvider ? modelList?.models ?? [] : [DEMO];
+  const keys = new Set(models.map(modelKey));
+  const pick = (want?: string | null) =>
+    want && (keys.has(want) || (anyProvider && !modelList)) ? want : keys.has(settings.defaultModel) ? settings.defaultModel : models[0] ? modelKey(models[0]) : settings.defaultModel;
 
-  const newChat = () => { setCurrentId(null); setView('chat'); setDraftModel(settings.defaultModel); };
+  const current = chats.find((c) => c.id === currentId) ?? null;
+  const project = projects.find((p) => p.id === projectId) ?? null;
+  const inChat = view === 'chat' && current;
+  const model = pick(inChat ? current.model : draftModel);
+  const setModel = (id: string) =>
+    inChat ? setChats((cs) => cs.map((c) => (c.id === current.id ? { ...c, model: id } : c))) : setDraftModel(id);
+  const names: Record<string, string> = { demo: 'Without a provider', ...Object.fromEntries(providers.map((p) => [p.id, p.name])) };
+  const openSettings = (tab: Tab = 'general') => setSettingsTab(tab);
+  const picker: Picker = { value: model, onChange: setModel, models, errors: anyProvider ? modelList?.errors ?? {} : {}, names, onManage: () => openSettings('providers') };
+
+  const newChat = () => { setCurrentId(null); setView('chat'); setDraftModel(null); };
   const openChat = (id: string) => { setCurrentId(id); setView('chat'); };
+  const openProject = (id: string) => { setProjectId(id); setView('project'); setDraftModel(null); };
   const renameChat = (id: string, title: string) => setChats((cs) => cs.map((c) => (c.id === id ? { ...c, title } : c)));
   const deleteChat = (id: string) => {
     const c = chats.find((x) => x.id === id);
     if (!c || !confirm(`Delete “${c.title}”? This can’t be undone.`)) return;
+    if (streamRef.current?.chatId === id) stop();
     setChats((cs) => cs.filter((x) => x.id !== id));
     if (currentId === id) setCurrentId(null);
   };
-
-  async function send(text: string) {
+  const newProject = () => {
     const now = Date.now();
-    const base: Chat = current ?? { id: crypto.randomUUID(), title: titleFrom(text), model, createdAt: now, updatedAt: now, messages: [] };
-    const chat: Chat = { ...base, messages: [...base.messages, { role: 'user', text, at: now }], updatedAt: now };
+    const p: Project = { id: crypto.randomUUID(), name: 'Untitled project', instructions: '', files: [], createdAt: now, updatedAt: now };
+    setProjects((ps) => [p, ...ps]);
+    openProject(p.id);
+  };
+  const updateProject = (id: string, patch: Partial<Project>) =>
+    setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p)));
+  const deleteProject = (id: string) => {
+    const p = projects.find((x) => x.id === id);
+    if (!p || !confirm(`Delete the project “${p.name}”? Its chats are kept and move out of the project.`)) return;
+    setProjects((ps) => ps.filter((x) => x.id !== id));
+    setChats((cs) => cs.map((c) => (c.projectId === id ? { ...c, projectId: undefined } : c)));
+    setView('projects');
+  };
+
+  function send(text: string, attachments: Attachment[], inProject?: string) {
+    if (streamRef.current) return;
+    const now = Date.now();
+    const base: Chat = (!inProject && inChat ? current : null)
+      ?? { id: crypto.randomUUID(), title: titleFrom(text || attachments[0]?.name || ''), model, createdAt: now, updatedAt: now, messages: [], projectId: inProject };
+    const user: Msg = { role: 'user', text, at: now, ...(attachments.length ? { attachments } : {}) };
+    const chat: Chat = { ...base, model: pick(base.model), updatedAt: now, messages: [...base.messages, user, { role: 'assistant', text: '', at: now, streaming: true }] };
     setChats((cs) => [chat, ...cs.filter((c) => c.id !== chat.id)]);
     setCurrentId(chat.id);
     setView('chat');
-    setBusy(chat.id);
-    const r = await window.api.reply({
-      model: chat.model,
-      messages: chat.messages.filter((m) => !m.error).map((m) => ({ role: m.role, content: m.text })),
-    }).catch((e: Error) => ({ error: e.message, text: undefined, demo: false }));
-    const reply: Msg = { role: 'assistant', text: r.error ?? r.text ?? '', at: Date.now(), demo: r.demo, error: !!r.error };
-    setChats((cs) => cs.map((c) => (c.id === chat.id ? { ...c, messages: [...c.messages, reply], updatedAt: reply.at } : c)));
-    setBusy(null);
+    const s = { reqId: crypto.randomUUID(), chatId: chat.id };
+    streamRef.current = s;
+    setStreaming(s);
+    const turns = chat.messages.slice(0, -1)
+      .filter((m) => m.error !== true && (m.text || m.attachments?.length))
+      .map((m) => ({ role: m.role, content: m.text, ...(m.attachments ? { attachments: m.attachments } : {}) }));
+    window.api.start(s.reqId, { model: chat.model, system: systemFor(projects.find((p) => p.id === chat.projectId)), turns });
   }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && streamRef.current && !settingsTab) return stop();
       if (!e.metaKey && !e.ctrlKey) return;
       if (e.key === 'n') { e.preventDefault(); newChat(); }
-      else if (e.key === ',') { e.preventDefault(); setShowSettings(true); }
+      else if (e.key === ',') { e.preventDefault(); openSettings(); }
       else if (e.key === '\\') { e.preventDefault(); setCollapsed((v) => !v); }
     };
     addEventListener('keydown', onKey);
@@ -132,49 +165,68 @@ export default function App() {
 
   if (!ready) return <div className="app" />;
 
-  const composer = (
-    <Composer key={currentId ?? 'new'} onSend={send} busy={!!busy} model={model} setModel={setModel}
-      placeholder={current ? 'Reply…' : 'How can I help you today?'} />
+  const composer = (key: string, placeholder: string, inProject?: string) => (
+    <Composer key={key} onSend={(t, a) => send(t, a, inProject)} onStop={stop} streaming={!!streaming} picker={picker} placeholder={placeholder} />
   );
   const toggle = (
     <button className="icon-btn nodrag" onClick={() => setCollapsed((v) => !v)} title="Toggle sidebar (⌘\)" aria-label="Toggle sidebar">
       <Icon d={I.sidebar} size={18} />
     </button>
   );
+  const chatProject = current?.projectId ? projects.find((p) => p.id === current.projectId) : undefined;
+  const title = { history: 'Chats', projects: 'Projects', project: project?.name ?? '', chat: current?.title ?? '' }[view];
+
+  let body;
+  if (view === 'history') body = <History chats={chats} names={names} models={models} onOpen={openChat} onNew={newChat} onDelete={deleteChat} />;
+  else if (view === 'projects') body = <ProjectsList projects={projects} chats={chats} onOpen={openProject} onNew={newProject} />;
+  else if (view === 'project' && project) {
+    body = (
+      <ProjectPage project={project} chats={chats} composer={composer('p' + project.id, `Start a chat in ${project.name}…`, project.id)}
+        onChange={(patch) => updateProject(project.id, patch)} onDelete={() => deleteProject(project.id)} onOpenChat={openChat} />
+    );
+  } else if (current) body = <Thread chat={current} composer={composer(current.id, 'Reply…')} />;
+  else {
+    body = (
+      <div className="welcome">
+        <h1><span className="dot" />{greeting()}, {settings.name}</h1>
+        {composer('new', 'How can I help you today?')}
+        <div className="chips">
+          {SUGGESTIONS.map(([label, prompt]) => (
+            <button key={label} className="chip" onClick={() => send(prompt, [])} disabled={!!streaming}>{label}</button>
+          ))}
+        </div>
+        {!anyProvider && <p className="note">Sample replies are on. Add a provider in <button className="link" onClick={() => openSettings('providers')}>Settings</button> for real answers.</p>}
+      </div>
+    );
+  }
 
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '')}>
       {!collapsed && (
-        <Sidebar chats={chats} currentId={view === 'chat' ? currentId : null} historyActive={view === 'history'} name={settings.name}
-          toggle={toggle} onNew={newChat} onOpen={openChat} onHistory={() => setView('history')}
-          onRename={renameChat} onDelete={deleteChat} onSettings={() => setShowSettings(true)} />
+        <Sidebar chats={chats} currentId={view === 'chat' ? currentId : null} view={view} name={settings.name}
+          toggle={toggle} onNew={newChat} onOpen={openChat} onHistory={() => setView('history')} onProjects={() => setView('projects')}
+          onRename={renameChat} onDelete={deleteChat} onSettings={() => openSettings()} />
       )}
       <main className="main">
         <header className="topbar drag">
           {collapsed && <div className="topbar-left">{toggle}<button className="icon-btn nodrag" onClick={newChat} title="New chat" aria-label="New chat"><Icon d={I.plus} size={18} /></button></div>}
-          <div className="title">{view === 'history' ? 'Chats' : current?.title ?? ''}</div>
+          {view === 'chat' && chatProject && (
+            <><button className="crumb nodrag" onClick={() => openProject(chatProject.id)}><Icon d={I.folder} size={14} />{chatProject.name}</button><span className="crumb-sep">/</span></>
+          )}
+          <div className="title">{title}</div>
         </header>
-        {view === 'history' ? (
-          <History chats={chats} onOpen={openChat} onNew={newChat} onDelete={deleteChat} />
-        ) : current ? (
-          <Thread chat={current} busy={busy === current.id} composer={composer} />
-        ) : (
-          <div className="welcome">
-            <h1><span className="dot" />{greeting()}, {settings.name}</h1>
-            {composer}
-            <div className="chips">
-              {SUGGESTIONS.map(([label, prompt]) => (
-                <button key={label} className="chip" onClick={() => send(prompt)} disabled={!!busy}>{label}</button>
-              ))}
-            </div>
-            {!hasKey && <p className="note">Sample replies are on. Add your API key in <button className="link" onClick={() => setShowSettings(true)}>Settings</button> for real answers.</p>}
-          </div>
-        )}
+        {body}
       </main>
-      {showSettings && (
-        <SettingsModal settings={settings} setSettings={setSettings} hasKey={hasKey} setHasKey={setHasKey}
-          chatCount={chats.length} onClose={() => setShowSettings(false)}
-          onClearAll={() => { setChats([]); setCurrentId(null); }} />
+      {settingsTab && (
+        <SettingsModal tab={settingsTab} settings={settings} setSettings={setSettings}
+          providers={providers} models={anyProvider ? modelList?.models ?? [] : [DEMO]} modelErrors={modelList?.errors ?? {}}
+          onSetProvider={async (id, patch) => {
+            await window.api.setProvider(id, patch);
+            setProviders(await window.api.providers());
+            await refreshModels();
+          }}
+          chatCount={chats.length} projectCount={projects.length} onClose={() => setSettingsTab(null)}
+          onClearAll={() => { stop(); setChats([]); setCurrentId(null); }} />
       )}
     </div>
   );
@@ -186,18 +238,18 @@ function greeting() {
 }
 
 function Sidebar(p: {
-  chats: Chat[]; currentId: string | null; historyActive: boolean; name: string; toggle: React.ReactNode;
-  onNew(): void; onOpen(id: string): void; onHistory(): void; onRename(id: string, t: string): void; onDelete(id: string): void; onSettings(): void;
+  chats: Chat[]; currentId: string | null; view: View; name: string; toggle: React.ReactNode;
+  onNew(): void; onOpen(id: string): void; onHistory(): void; onProjects(): void; onRename(id: string, t: string): void; onDelete(id: string): void; onSettings(): void;
 }) {
   const [q, setQ] = useState('');
-  const shown = p.chats.filter((c) => c.title.toLowerCase().includes(q.trim().toLowerCase()));
-  const groups = groupChats(shown);
+  const groups = groupChats(p.chats.filter((c) => c.title.toLowerCase().includes(q.trim().toLowerCase())));
   return (
     <aside className="sidebar">
       <div className="side-top drag">{p.toggle}</div>
       <div className="brand">Clickwhisper</div>
       <button className="side-item new" onClick={p.onNew}><span className="plus"><Icon d={I.plus} size={14} /></span>New chat</button>
-      <button className={'side-item' + (p.historyActive ? ' active' : '')} onClick={p.onHistory}><Icon d={I.chats} />Chats</button>
+      <button className={'side-item' + (p.view === 'history' ? ' active' : '')} onClick={p.onHistory}><Icon d={I.chats} />Chats</button>
+      <button className={'side-item' + (p.view === 'projects' || p.view === 'project' ? ' active' : '')} onClick={p.onProjects}><Icon d={I.folder} />Projects</button>
       <label className="side-search"><Icon d={I.search} size={14} /><input placeholder="Search chats" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="side-list">
         {groups.map((g) => (
@@ -245,23 +297,40 @@ function ChatRow({ chat, active, onOpen, onRename, onDelete }: { chat: Chat; act
   );
 }
 
-function ModelPicker({ value, onChange }: { value: string; onChange(id: string): void }) {
+function ModelPicker({ value, onChange, models, errors, names, onManage }: Picker) {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const label = models.find((m) => modelKey(m) === value)?.name ?? (value.slice(value.indexOf(':') + 1) || 'Choose a model');
+  const needle = q.trim().toLowerCase();
+  const shown = models.filter((m) => `${m.name} ${m.id}`.toLowerCase().includes(needle));
+  const groups = [...new Set(shown.map((m) => m.provider))];
+  const close = () => { setOpen(false); setQ(''); };
   return (
     <div className="picker">
       <button className="picker-btn" onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}>
-        {modelName(value)} <Icon d={I.chevron} size={14} />
+        {label} <Icon d={I.chevron} size={14} />
       </button>
       {open && (
         <>
-          <div className="backdrop" onClick={() => setOpen(false)} />
-          <div className="menu" role="listbox">
-            {MODELS.map((m) => (
-              <button key={m.id} role="option" aria-selected={m.id === value} className="menu-item" onClick={() => { onChange(m.id); setOpen(false); }}>
-                <span><b>{m.name}</b><small>{m.note}</small></span>
-                {m.id === value && <span className="tick"><Icon d={I.check} /></span>}
-              </button>
-            ))}
+          <div className="backdrop" onClick={close} />
+          <div className="menu">
+            {models.length > 8 && <input className="menu-search" autoFocus placeholder="Search models" value={q} onChange={(e) => setQ(e.target.value)} />}
+            <div className="menu-scroll" role="listbox">
+              {groups.map((g) => (
+                <div key={g}>
+                  <div className="menu-group">{names[g] ?? g}</div>
+                  {shown.filter((m) => m.provider === g).map((m) => (
+                    <button key={modelKey(m)} role="option" aria-selected={modelKey(m) === value} className="menu-item" onClick={() => { onChange(modelKey(m)); close(); }}>
+                      <span><b>{m.name}</b>{m.name !== m.id && <small>{m.id}</small>}</span>
+                      {modelKey(m) === value && <span className="tick"><Icon d={I.check} /></span>}
+                    </button>
+                  ))}
+                </div>
+              ))}
+              {!shown.length && <div className="menu-empty">{models.length ? 'No matching models' : 'Loading models…'}</div>}
+              {Object.entries(errors).map(([p, e]) => <div key={p} className="menu-error">{names[p] ?? p}: {e}</div>)}
+            </div>
+            <button className="menu-foot" onClick={() => { close(); onManage(); }}>Manage providers…</button>
           </div>
         </>
       )}
@@ -269,37 +338,58 @@ function ModelPicker({ value, onChange }: { value: string; onChange(id: string):
   );
 }
 
-function Composer({ onSend, busy, model, setModel, placeholder }: { onSend(t: string): void; busy: boolean; model: string; setModel(id: string): void; placeholder: string }) {
+function Composer({ onSend, onStop, streaming, picker, placeholder }: { onSend(t: string, a: Attachment[]): void; onStop(): void; streaming: boolean; picker: Picker; placeholder: string }) {
   const [text, setText] = useState('');
+  const [atts, setAtts] = useState<Attachment[]>([]);
+  const [problem, setProblem] = useState('');
   const ref = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const add = async (files: FileList) => {
+    const r = await readAll(files);
+    setAtts((a) => [...a, ...r.ok]);
+    setProblem(r.problem);
+  };
+  const dragging = useFileDrop(add);
   useLayoutEffect(() => {
     const el = ref.current;
     if (el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 240) + 'px'; }
   }, [text]);
-  const submit = () => { if (!text.trim() || busy) return; onSend(text.trim()); setText(''); };
+  const ready = (!!text.trim() || atts.length > 0) && !streaming;
+  const submit = () => { if (!ready) return; onSend(text.trim(), atts); setText(''); setAtts([]); setProblem(''); };
   return (
-    <div className="composer">
+    <div className={'composer' + (dragging ? ' dragging' : '')}>
+      {dragging && <div className="drop-hint">Drop images or text files to attach</div>}
+      {atts.length > 0 && <div className="atts">{atts.map((a, i) => <AttachmentChip key={i} a={a} onRemove={() => setAtts((x) => x.filter((_, j) => j !== i))} />)}</div>}
       <textarea ref={ref} rows={1} value={text} autoFocus placeholder={placeholder} aria-label="Message"
         onChange={(e) => setText(e.target.value)}
+        onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); add(e.clipboardData.files); } }}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
+      {problem && <div className="problem">{problem}</div>}
       <div className="composer-bar">
-        <ModelPicker value={model} onChange={setModel} />
-        <button className="send" disabled={!text.trim() || busy} onClick={submit} aria-label="Send"><Icon d={I.arrowUp} size={18} /></button>
+        <div className="bar-left">
+          <button className="icon-btn" title="Attach images or text files" aria-label="Attach files" onClick={() => fileInput.current?.click()}><Icon d={I.clip} size={18} /></button>
+          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = ''; }} />
+          <ModelPicker {...picker} />
+        </div>
+        {streaming
+          ? <button className="send stop" onClick={onStop} aria-label="Stop" title="Stop (Esc)"><span className="stop-square" /></button>
+          : <button className="send" disabled={!ready} onClick={submit} aria-label="Send"><Icon d={I.arrowUp} size={18} /></button>}
       </div>
     </div>
   );
 }
 
-function Thread({ chat, busy, composer }: { chat: Chat; busy: boolean; composer: React.ReactNode }) {
+function Thread({ chat, composer }: { chat: Chat; composer: React.ReactNode }) {
   const scroll = useRef<HTMLDivElement>(null);
-  useEffect(() => { scroll.current?.scrollTo({ top: scroll.current.scrollHeight }); }, [chat.id, chat.messages.length, busy]);
+  const last = chat.messages[chat.messages.length - 1];
+  const stick = useRef(true);
+  useEffect(() => { stick.current = true; }, [chat.id]);
+  useEffect(() => { if (stick.current) scroll.current?.scrollTo({ top: scroll.current.scrollHeight }); }, [chat.id, chat.messages.length, last?.text]);
   return (
     <>
-      <div className="scroll" ref={scroll}>
-        <div className="thread">
-          {chat.messages.map((m, i) => <Message key={i} m={m} />)}
-          {busy && <div className="msg assistant"><span className="mark pulse" /><div className="typing"><i /><i /><i /></div></div>}
-        </div>
+      <div className="scroll" ref={scroll}
+        onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
+        <div className="thread">{chat.messages.map((m, i) => <Message key={i} m={m} />)}</div>
       </div>
       <div className="composer-wrap">
         {composer}
@@ -311,30 +401,43 @@ function Thread({ chat, busy, composer }: { chat: Chat; busy: boolean; composer:
 
 function Message({ m }: { m: Msg }) {
   const [copied, setCopied] = useState(false);
-  if (m.role === 'user') return <div className="msg user"><div className="bubble">{m.text}</div></div>;
+  if (m.role === 'user') {
+    return (
+      <div className="msg user">
+        {m.attachments && <div className="atts">{m.attachments.map((a, i) => <AttachmentChip key={i} a={a} />)}</div>}
+        {m.text && <div className="bubble">{m.text}</div>}
+      </div>
+    );
+  }
+  const legacyError = m.error === true;
   return (
-    <div className={'msg assistant' + (m.error ? ' error' : '')}>
-      <span className="mark" />
+    <div className="msg assistant">
+      <span className={'mark' + (m.streaming ? ' pulse' : '')} />
       <div className="body">
-        <div className="text">{m.text}</div>
-        <div className="msg-actions">
-          <button className="icon-btn small" title="Copy" aria-label="Copy"
-            onClick={() => navigator.clipboard.writeText(m.text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); })}>
-            <Icon d={copied ? I.check : I.copy} size={14} />
-          </button>
-          {m.demo && <span className="tag">Sample reply</span>}
-        </div>
+        {m.streaming && !m.text && <div className="typing"><i /><i /><i /></div>}
+        {m.text && !legacyError && <Markdown text={m.text + (m.streaming ? ' ▍' : '')} />}
+        {(legacyError || typeof m.error === 'string') && <div className="problem">{legacyError ? m.text : m.error}</div>}
+        {m.stopped && <div className="muted small">Stopped</div>}
+        {!m.streaming && m.text && (
+          <div className="msg-actions">
+            <button className="icon-btn small" title="Copy" aria-label="Copy"
+              onClick={() => navigator.clipboard.writeText(m.text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200); })}>
+              <Icon d={copied ? I.check : I.copy} size={14} />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-function History({ chats, onOpen, onNew, onDelete }: { chats: Chat[]; onOpen(id: string): void; onNew(): void; onDelete(id: string): void }) {
+function History({ chats, names, models, onOpen, onNew, onDelete }: { chats: Chat[]; names: Record<string, string>; models: Model[]; onOpen(id: string): void; onNew(): void; onDelete(id: string): void }) {
   const [q, setQ] = useState('');
   const needle = q.trim().toLowerCase();
   const list = [...chats]
     .filter((c) => !needle || c.title.toLowerCase().includes(needle) || c.messages.some((m) => m.text.toLowerCase().includes(needle)))
     .sort((a, b) => b.updatedAt - a.updatedAt);
+  const modelName = (v: string) => models.find((m) => modelKey(m) === v)?.name ?? v.slice(v.indexOf(':') + 1);
   return (
     <div className="scroll">
       <div className="history">
@@ -348,104 +451,11 @@ function History({ chats, onOpen, onNew, onDelete }: { chats: Chat[]; onOpen(id:
           <div key={c.id} className="history-row" role="button" tabIndex={0} onClick={() => onOpen(c.id)} onKeyDown={(e) => e.key === 'Enter' && onOpen(c.id)}>
             <div>
               <div className="h-title">{c.title}</div>
-              <div className="h-sub">{modelName(c.model)} · Last message {ago(c.updatedAt)}</div>
+              <div className="h-sub">{c.model.startsWith('demo:') ? names.demo : modelName(c.model)} · Last message {ago(c.updatedAt)}</div>
             </div>
             <button className="icon-btn" title="Delete" aria-label="Delete" onClick={(e) => { e.stopPropagation(); onDelete(c.id); }}><Icon d={I.trash} /></button>
           </div>
         ))}
-      </div>
-    </div>
-  );
-}
-
-function SettingsModal(p: {
-  settings: Settings; setSettings(s: Settings): void; hasKey: boolean; setHasKey(v: boolean): void;
-  chatCount: number; onClose(): void; onClearAll(): void;
-}) {
-  const [tab, setTab] = useState<'general' | 'appearance' | 'models' | 'data'>('general');
-  const [key, setKey] = useState('');
-  const [keyMsg, setKeyMsg] = useState('');
-  const set = (patch: Partial<Settings>) => p.setSettings({ ...p.settings, ...patch });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && p.onClose();
-    addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
-  });
-  const saveKey = async (k: string | null) => {
-    try {
-      const ok = await window.api.setKey(k);
-      p.setHasKey(ok);
-      setKey('');
-      setKeyMsg(ok ? 'Key saved. Replies now come from the live service.' : 'Key removed. Sample replies are back on.');
-    } catch (e) {
-      setKeyMsg((e as Error).message);
-    }
-  };
-  const themes: [Theme, string][] = [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match system']];
-  return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && p.onClose()}>
-      <div className="modal" role="dialog" aria-label="Settings">
-        <nav className="modal-nav">
-          <h2>Settings</h2>
-          {(['general', 'appearance', 'models', 'data'] as const).map((t) => (
-            <button key={t} className={'nav-item' + (tab === t ? ' active' : '')} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}</button>
-          ))}
-          <div className="version">Clickwhisper 0.1.0</div>
-        </nav>
-        <section className="modal-body">
-          <button className="icon-btn close" onClick={p.onClose} aria-label="Close"><Icon d={I.x} size={18} /></button>
-          {tab === 'general' && (
-            <>
-              <h3>General</h3>
-              <label className="field">
-                <span>What should Clickwhisper call you?</span>
-                <input value={p.settings.name} maxLength={40} onChange={(e) => set({ name: e.target.value })} />
-              </label>
-              <p className="muted">Shortcuts: ⌘N new chat · ⌘, settings · ⌘\ show or hide the sidebar · Shift+Return new line</p>
-            </>
-          )}
-          {tab === 'appearance' && (
-            <>
-              <h3>Appearance</h3>
-              <div className="themes">
-                {themes.map(([t, label]) => (
-                  <button key={t} className={'theme-card' + (p.settings.theme === t ? ' active' : '')} onClick={() => set({ theme: t })}>
-                    <span className={'swatch ' + t}><i /><i /></span>{label}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          {tab === 'models' && (
-            <>
-              <h3>Default model</h3>
-              <div className="radio-list">
-                {MODELS.map((m) => (
-                  <label key={m.id} className={'radio' + (p.settings.defaultModel === m.id ? ' active' : '')}>
-                    <input type="radio" name="model" checked={p.settings.defaultModel === m.id} onChange={() => set({ defaultModel: m.id })} />
-                    <span><b>{m.name}</b><small>{m.note}</small></span>
-                  </label>
-                ))}
-              </div>
-              <h3>API key</h3>
-              <p className="muted">{p.hasKey ? 'A key is saved, encrypted in your Mac’s keychain.' : 'No key yet, so you get sample replies. Paste a key from your AI provider account to get real answers.'}</p>
-              <div className="key-row">
-                <input type="password" placeholder={p.hasKey ? '••••••••••••' : 'Paste your API key'} value={key} onChange={(e) => setKey(e.target.value)} />
-                <button className="btn primary" disabled={!key.trim()} onClick={() => saveKey(key)}>Save</button>
-                {p.hasKey && <button className="btn" onClick={() => saveKey(null)}>Remove</button>}
-              </div>
-              {keyMsg && <p className="muted">{keyMsg}</p>}
-            </>
-          )}
-          {tab === 'data' && (
-            <>
-              <h3>Data</h3>
-              <p className="muted">Your chats are stored only on this Mac. You have {p.chatCount} {p.chatCount === 1 ? 'chat' : 'chats'}.</p>
-              <button className="btn danger" disabled={!p.chatCount}
-                onClick={() => confirm('Delete all chats? This can’t be undone.') && p.onClearAll()}>Delete all chats</button>
-            </>
-          )}
-        </section>
       </div>
     </div>
   );

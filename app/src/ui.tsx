@@ -1,0 +1,47 @@
+import type { Attachment } from './types';
+
+export const I = {
+  plus: 'M12 5v14M5 12h14',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4.2-4.2',
+  sidebar: 'M4 5h16v14H4zM9.5 5v14',
+  sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  chats: 'M4 5h16v11H9l-5 4z',
+  folder: 'M3 6h6l2 2h10v11H3z',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  clip: 'M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 17.5a2 2 0 0 1-3-3L14.5 7',
+  trash: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12',
+  pencil: 'M4 20l4-1 11-11-3-3L5 16z',
+  chevron: 'M7 10l5 5 5-5',
+  arrowUp: 'M12 19V5M6 11l6-6 6 6',
+  copy: 'M9 9h10v10H9zM5 15V5h10',
+  check: 'M5 12l5 5 9-10',
+  x: 'M6 6l12 12M18 6L6 18',
+};
+
+export const Icon = ({ d, size = 16 }: { d: string; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={d} />
+  </svg>
+);
+
+const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+export function ago(t: number) {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return rtf.format(-Math.round(s / 60), 'minute');
+  if (s < 86400) return rtf.format(-Math.round(s / 3600), 'hour');
+  if (s < 30 * 86400) return rtf.format(-Math.round(s / 86400), 'day');
+  return new Date(t).toLocaleDateString();
+}
+
+/** Electron prefixes errors thrown in the main process; people only need the message. */
+export const cleanError = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '');
+
+export function AttachmentChip({ a, onRemove }: { a: Attachment | { name: string; kind?: undefined }; onRemove?: () => void }) {
+  return (
+    <span className={'att' + (a.kind === 'image' ? ' img' : '')} title={a.name}>
+      {a.kind === 'image' ? <img src={`data:${a.mime};base64,${a.data}`} alt={a.name} /> : <><Icon d={I.file} size={14} /><span className="att-name">{a.name}</span></>}
+      {onRemove && <button className="att-x" onClick={onRemove} aria-label={`Remove ${a.name}`}><Icon d={I.x} size={12} /></button>}
+    </span>
+  );
+}

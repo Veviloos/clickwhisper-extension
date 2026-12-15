@@ -7,7 +7,14 @@
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["electron"]
+  "include": [
+    "electron"
+  ],
+  "exclude": [
+    "electron/**/*.test.mts"
+  ]
 }

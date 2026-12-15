@@ -9,6 +9,8 @@ All notable changes to this project are written down here. The format follows
 
 - `app/`: a first Mac app (Electron, React, TypeScript): chat window, past chats, model picker and Settings, in
   light and dark. It does not drive the browser yet. CI builds it.
+- `app/` 0.2.0: streamed answers with Stop, Markdown, attachments, Projects, six providers with their real models, and a
+  packaged Clickwhisper.app with its own icon.
 
 ### Changed
 

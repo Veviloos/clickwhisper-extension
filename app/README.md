@@ -2,16 +2,22 @@
 
 A desktop app for Clickwhisper: Electron, React and TypeScript, in the logo's colours with light and dark themes.
 
-**State:** a first version. It has the chat window, a sidebar with past chats (search, rename, delete), a model picker
-and Settings (name, theme, default model, API key, delete chats). Without an API key it gives sample replies; with an
-Anthropic key it gives real answers. The key is kept encrypted with macOS's safe storage.
+**State (0.2.0):** chat window and sidebar with past chats; answers stream word by word with a Stop button and show
+Markdown (bold, lists, tables, code with a copy button); attachments (images and text files, by paperclip or
+drag-and-drop); Projects (name, custom instructions, files, used by their chats); providers in Settings: Anthropic,
+OpenAI, Google Gemini, OpenRouter, any OpenAI-compatible server and Ollama, each with its own key kept encrypted with
+macOS's safe storage, and a model picker with each provider's real models. Without a key it gives sample replies.
+`npm run package` builds `release/Clickwhisper-darwin-arm64/Clickwhisper.app` with its own icon. The app is not signed:
+the first time, right-click it and choose Open.
 
-Not there yet: controlling the Mac with Allow prompts, the link to the Chrome extension and the bridge, streaming and
-formatted answers, attachments, projects, memory, connectors, Telegram. The app is not packaged yet; macOS shows it as
-"Electron".
+Tested by its builder only against a local stand-in server, not with real keys. Attached images are stored in the chat
+history, so many large images make that file big.
 
-The first version was generated with [Craft Anything](https://github.com/storytold/craft-anything) in clean-room mode:
-it was given a written description only. No code, text or graphics from other apps were used.
+Not there yet: controlling the Mac with Allow prompts, the link to the Chrome extension and the bridge, memory,
+connectors, Telegram.
+
+The app was generated with [Craft Anything](https://github.com/storytold/craft-anything) in clean-room mode:
+it was given written descriptions only. No code, text or graphics from other apps were used.
 
 ## Run it
 
@@ -19,7 +25,7 @@ it was given a written description only. No code, text or graphics from other ap
 cd app
 npm ci
 npm run build
-npx electron .
+npx electron .        # or: npm run package
 ```
 
-`npm run build` runs the unit test (`src/history.test.mts`), type-checks and builds into `dist/` and `dist-electron/`.
+`npm run build` runs the unit tests (`src/history.test.mts`, `electron/providers.test.mts`), makes the icon, type-checks and builds into `dist/` and `dist-electron/`.

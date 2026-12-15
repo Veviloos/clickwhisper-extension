@@ -2,8 +2,15 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('api', {
   load: () => ipcRenderer.invoke('store:load'),
-  saveChats: (chats: unknown) => ipcRenderer.invoke('store:saveChats', chats),
-  saveSettings: (settings: unknown) => ipcRenderer.invoke('store:saveSettings', settings),
-  setKey: (key: string | null) => ipcRenderer.invoke('key:set', key),
-  reply: (req: unknown) => ipcRenderer.invoke('chat:reply', req),
+  save: (key: string, value: unknown) => ipcRenderer.invoke('store:save', key, value),
+  providers: () => ipcRenderer.invoke('providers:get'),
+  setProvider: (id: string, patch: unknown) => ipcRenderer.invoke('providers:set', id, patch),
+  models: () => ipcRenderer.invoke('models:list'),
+  start: (reqId: string, req: unknown) => ipcRenderer.invoke('chat:start', reqId, req),
+  stop: (reqId: string) => ipcRenderer.invoke('chat:stop', reqId),
+  onChatEvent: (cb: (reqId: string, ev: unknown) => void) => {
+    const fn = (_e: unknown, reqId: string, ev: unknown) => cb(reqId, ev);
+    ipcRenderer.on('chat:event', fn);
+    return () => { ipcRenderer.removeListener('chat:event', fn); };
+  },
 });
