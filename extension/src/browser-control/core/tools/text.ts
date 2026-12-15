@@ -1,8 +1,10 @@
+// Modified by Clickwhisper contributors, 2026: under handover a card number in any field is the user's step (refuseCardNumber).
 // Text and form mechanisms: set, type, press. The mechanism is chosen from the target's type before dispatch and named
 // in the receipt; every value is read back.
 import { LayerError } from '../../protocol/errors';
 import type { PressArgs, SetArgs, TypeArgs } from '../../protocol/schemas';
-import type { ActionReceipt, Mechanism } from '../../protocol/results';
+import type { ActionReceipt, Mechanism, UserStepDetails } from '../../protocol/results';
+import { siteOf } from '../site';
 import type { OptionResult, ProbeState, SelectedOption } from '../../probe';
 import type { ToolContext, ToolOutcome } from '../controller';
 import { axIdentity } from '../interaction/resolve';
@@ -42,6 +44,20 @@ function printable(keys: string): boolean {
 
 function sensitive(target: ResolvedTarget, state: ProbeState): boolean {
   return isSensitiveState(state, target.record.print.name);
+}
+
+/**
+ * Under handover a card number is the user's to type, whatever the field is called: a plain text box is no reason to
+ * enter one. Nothing is sent; the step goes to the user as a payment.
+ */
+export async function refuseCardNumber(ctx: ToolContext, text: string, description: string): Promise<void> {
+  if (!ctx.session.handover || !looksLikeCardNumber(text.trim())) return;
+  const url = (await ctx.controller.host.tabs.get(ctx.tab().tabId))?.url ?? '';
+  throw new LayerError(
+    'USER_STEP',
+    `The text for ${description} is a card number. Typing it is the user's step: nothing was sent.`,
+    { details: { reason: 'pay', target: description, site: siteOf(url) } satisfies UserStepDetails },
+  );
 }
 
 /** Whether what the agent asked for is masked whatever the field says: a card number is printed nowhere. */
@@ -739,6 +755,7 @@ export async function set(ctx: ToolContext, args: SetArgs): Promise<ToolOutcome>
       );
     }
     if (state.editable || state.contentEditable || state.tag === 'input' || state.tag === 'textarea') {
+      await refuseCardNumber(ctx, String(args.value ?? ''), target.description);
       const gated = await gateOn(
         ctx,
         target,
@@ -788,6 +805,7 @@ export async function type(ctx: ToolContext, args: TypeArgs): Promise<ToolOutcom
     let gate: GateResult;
     let judged: FocusedKey | null = null;
     let mode: KeyMode = 'none';
+    await refuseCardNumber(ctx, args.text, target?.description ?? 'the focused field');
     if (target) {
       // The target is editable: Space types a space, Enter may submit its form.
       mode = args.submit ? 'enter' : typedMode(args.text, false, await stateOf(ctx, target));

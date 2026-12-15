@@ -443,9 +443,10 @@ async function sendScreenshot(task: Task): Promise<void> {
  * agent's answer only needs to say where the file goes, in the owner's language.
  */
 export const TASK_NOTE =
-  '(From Telegram. If you download a file, Chrome saves it in the folder Downloads/clickwhisper and the owner is told ' +
-  'when it is there. Do not say you cannot confirm the download. End your answer with one short sentence that the file ' +
-  'is saved in Downloads/clickwhisper. Keep the answer short.)';
+  '(From Telegram. Keep the answer short. Only if you downloaded a file: Chrome saves it in the folder ' +
+  'Downloads/clickwhisper and the owner is told when it is there, so end with one short sentence that the file is ' +
+  'saved in Downloads/clickwhisper and do not say you cannot confirm it. If you downloaded nothing, do not mention ' +
+  'downloads at all.)';
 
 /** Where a task's files go, inside Chrome's own Downloads folder: the bridge reads them only there. */
 const TASK_FOLDER = 'clickwhisper';
