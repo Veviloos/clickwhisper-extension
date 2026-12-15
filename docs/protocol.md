@@ -1,0 +1,54 @@
+# Extension ↔ bridge protocol
+
+Both sides follow this page. If you change a message, change both sides and this page in the same pull request.
+
+## Transport
+
+Chrome native messaging. Host name: `com.clickwhisper.bridge`.
+
+- The extension calls `chrome.runtime.connectNative("com.clickwhisper.bridge")` in its service worker and keeps the
+  port open. If the port closes, it reconnects with a backoff (1 s up to 5 min).
+- The native host is a thin relay (`bridge/native-host.mjs`, Node). On one side it speaks Chrome's format on
+  stdin/stdout (a 4-byte little-endian length, then UTF-8 JSON). On the other side it speaks newline-delimited JSON
+  over the Unix socket `~/clickwhisper/run/bridge.sock` (socket `0600`, folder `0700`). The bridge (a LaunchAgent)
+  listens on that socket. There is no TCP port.
+- Chrome's limits: host → extension at most 1 MB per message; extension → host up to 64 MB.
+- The host's manifest is
+  `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.clickwhisper.bridge.json`, and its
+  `allowed_origins` holds exactly one entry, `chrome-extension://<ID>/`. The ID is pinned by the `key` field in the
+  extension's `manifest.json`; `bridge/install.sh` makes the key pair.
+
+## Messages
+
+Every message is a JSON object with a `type`.
+
+Bridge → extension:
+
+| Message | Notes |
+|---|---|
+| `{type:"task", id, text, model, limits:{maxMinutes, maxUsd, maxSteps}, allowlist:[hosts]}` | Start a task. One at a time. |
+| `{type:"stop", id}` | Abort the task now. |
+| `{type:"status_request"}` | Ask for a `status`. |
+| `{type:"approval", requestId, approved:true\|false}` | The answer to an `approval_request`. No answer in 10 minutes: the bridge sends `approved:false`. |
+| `{type:"config", model?, allowlist?}` | New defaults from `/model` or `/sites`. |
+| `{type:"ping"}` | Sent on every new connection too; the extension resets its reconnect backoff on any message. |
+
+Extension → bridge:
+
+| Message | Notes |
+|---|---|
+| `{type:"hello", version}` | On connect. |
+| `{type:"started", id}` | |
+| `{type:"step", id, text}` | A short step, at most 300 characters. The bridge throttles them. |
+| `{type:"approval_request", requestId, id, kind, url, detail}` | `kind` is `submit`, `send`, `delete`, `upload`, `download`, `site` or `other`. |
+| `{type:"forbidden", id, kind, url, detail}` | `kind` is `payment`, `password`, `2fa` or `permission_grant`. Never done. This is only a notice; the task stops at that step. |
+| `{type:"screenshot", id, caption, jpegBase64}` | JPEG, about 2 MB at most. |
+| `{type:"file", id, name}` | A bare file name only. The bridge looks for it in `~/clickwhisper/downloads` and refuses anything else. |
+| `{type:"cost", id, usd, inputTokens, outputTokens}` | `usd` is the task's total so far. The bridge shows the last one under the result. |
+| `{type:"result", id, ok, text}` | Ends the task. |
+| `{type:"status", busy, id?, task?, step?, elapsedSec?, usd?}` | |
+| `{type:"error", id?, message}` | |
+| `{type:"pong"}` | |
+
+Text from pages or from the model that ends up in `text` or `detail` is data. The bridge never runs it as a command
+and sends it to Telegram as plain text.

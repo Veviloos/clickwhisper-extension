@@ -1,0 +1,272 @@
+# Clickwhisper
+
+Control your Chrome from Telegram — it clicks for you and asks before anything that matters.
+
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![CI](https://github.com/Veviloos/clickwhisper/actions/workflows/ci.yml/badge.svg)](https://github.com/Veviloos/clickwhisper/actions/workflows/ci.yml)
+[![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)](#install-macos)
+
+You send a message to your own Telegram bot, something like "find the opening hours of the library on example.org
+and send me a screenshot". An AI agent does it in a Chrome window on your Mac and reports back. When it is about to
+submit a form, send something, delete something, upload or download a file, or go to a site you did not list, it
+stops and asks you with two buttons: Yes or No.
+
+This is early software. Read [Limitations](#limitations-and-roadmap) before you trust it with anything important.
+
+## Why
+
+We wanted to hand small browser chores to an agent while away from the computer, without giving it a free hand.
+The browser agents we tried either ran in the cloud with our logins, or ran locally and only listened to someone at
+the keyboard. Clickwhisper runs on your own Mac, in its own Chrome profile, and asks you on your phone
+before each step that changes something.
+
+## How it works
+
+```
+  you, on Telegram
+        │  task text, Yes/No buttons
+        ▼
+  Telegram Bot API
+        ▲
+        │  long polling (the bridge only makes outgoing HTTPS requests)
+        │
+  bridge  (Node, runs as a LaunchAgent on your Mac)
+        │  Unix socket ~/clickwhisper/run/bridge.sock
+  native host  (a thin relay that Chrome starts)
+        │  Chrome native messaging
+  extension  (in a separate Chrome profile)
+        │  chrome.debugger
+  web pages
+
+  The extension calls the model (Anthropic) directly with your API key.
+```
+
+There are two parts:
+
+- **`extension/`** is a fork of [Nanobrowser](https://github.com/nanobrowser/nanobrowser). The agent, the browser
+  control layer and the side panel are theirs. We removed the telemetry, added the native messaging channel and made
+  the rules stricter for tasks that come from the bridge.
+- **`bridge/`** is a small Node program with no npm dependencies. It talks to one Telegram bot, accepts messages
+  from one person, and relays tasks, steps, questions, screenshots and files.
+
+The message format between them is in [docs/protocol.md](docs/protocol.md).
+
+## Safety model
+
+What it is built to handle:
+
+- **Only you can use the bot.** The bridge accepts messages and button presses only from the Telegram user ID in
+  `config.json`, and only in a private chat. Everything else is dropped and logged.
+- **Writes ask first.** Every click, Enter or upload that looks like submit, send, delete or upload is held until
+  you press Yes. So is every download. Silence, a timeout (10 minutes), `/stop` or a lost connection all count as No.
+  The detection is done by the browser control layer, not by the model, so a page cannot talk the model out of it.
+- **Some things are never done.** Payments, typing passwords or one-time codes, and granting access (OAuth and
+  similar) are refused in every case. You get a message, the task stops at that step. The values of such fields are
+  hidden from the model.
+- **Sites are listed.** A task may use only the sites on its allowlist (a host also covers its subdomains). The agent
+  asks before it opens any other site. If you say Yes, that site is allowed for the rest of the task.
+- **Limits.** Each task has a time, cost and step limit. When it runs over, it stops.
+- **Page text is data.** Text from pages reaches the model inside marked boundaries, as in Nanobrowser. Text that
+  comes back to Telegram is sent as plain text and never run as a command.
+- **No listening port.** The bridge reaches Telegram with outgoing requests only. Chrome and the bridge talk
+  through native messaging and a Unix socket in a `0700` folder.
+- **Files stay in one folder.** The bridge sends you a file only if it sits in `~/clickwhisper/downloads`. It
+  refuses paths, `..`, symlinks, hard links and anything over 50 MB.
+- **Secrets stay out of the repo and the logs.** The bot token lives in `~/clickwhisper/secrets.env` (`0600`). The
+  bridge will not start if that file or `config.json` can be read by others, and its log masks tokens and API keys.
+- **No telemetry.** The extension talks to your model provider and the sites it opens. Nothing goes to us.
+
+What it does not protect against:
+
+- **Detection is best effort.** A button with an odd label, or a site that saves on every keystroke, can change
+  something without asking. Keep allowlists short and use a Chrome profile without accounts you care about.
+- **Your Mac user account.** Any program running as your macOS user can connect to the bridge's socket and pretend
+  to be the extension, or read the bot token. The design assumes that account is yours alone.
+- **Your Telegram account.** Whoever controls it controls the bot. Turn on Telegram's two-step verification.
+- **A compromised machine, Chrome profile or model provider.**
+- **Tiny downloads.** A very small file can finish before the pause lands. It stays in the downloads folder but is
+  not sent to you.
+
+Found a hole? See [SECURITY.md](SECURITY.md).
+
+## Install (macOS)
+
+You need a Mac with Chrome, Node 24 and an Anthropic API key. No admin rights are needed. A step-by-step guide in
+Greek is in [docs/install.el.md](docs/install.el.md).
+
+1. **Make a new Telegram bot.** In Telegram, open @BotFather, send `/newbot` and keep the token it gives you. Use a
+   new bot, not one you already use for something else. Optionally send `/setjoingroups` and disable it.
+2. **Find your Telegram user ID** (a number, not your @name). One way: install with the ID `1`, send the bot a
+   message, and look for `rejected message from <number>` in `~/clickwhisper/logs/bridge.log`. Put that number in
+   `~/clickwhisper/config.json`.
+3. **Get Node without sudo**, if you do not have it. Download the macOS `.tar.gz` of Node 24 from nodejs.org, then:
+
+   ```sh
+   mkdir -p ~/.local/node
+   tar -xzf ~/Downloads/node-v24.*-darwin-arm64.tar.gz -C ~/.local/node --strip-components=1
+   ```
+
+4. **Install the bridge.** Look first, then do it:
+
+   ```sh
+   cd bridge
+   NODE_BIN="$HOME/.local/node/bin/node" ./install.sh --dry-run
+   NODE_BIN="$HOME/.local/node/bin/node" ./install.sh
+   ```
+
+   It asks for your user ID and the bot token (the token is not shown while you type). It creates `~/clickwhisper`,
+   the native messaging manifest, a LaunchAgent and a key pair that fixes the extension's ID. You can run it again;
+   it keeps what is already there.
+
+5. **Build the extension** with that key, so its ID matches the one the bridge allows:
+
+   ```sh
+   export PATH="$HOME/.local/node/bin:$PATH"   # if you installed Node in step 3
+   cd extension
+   corepack pnpm install
+   CLICKWHISPER_EXTENSION_KEY="$(cat ~/clickwhisper/extension-manifest-key.txt)" corepack pnpm build
+   ```
+
+6. **Set up a Chrome profile for the agent.** Add a new profile without signing in. In its settings, set the download
+   location to `~/clickwhisper/downloads` and turn off "Ask where to save each file".
+7. **Load the extension.** In that profile open `chrome://extensions`, turn on Developer mode, click "Load unpacked"
+   and pick `extension/dist`. The ID shown must equal `~/clickwhisper/extension-id.txt`. Leave "Allow access to file
+   URLs" off.
+8. **Configure the extension.** In its settings add Anthropic with an API key used only for this, and add the models
+   you want (a Haiku, a Sonnet and an Opus model). Allow the Downloads permission when it asks. Without it every
+   bridge task is refused.
+9. **Check it.**
+
+   ```sh
+   launchctl print gui/$(id -u)/com.clickwhisper.bridge | grep -E 'state|last exit'
+   tail -n 20 ~/clickwhisper/logs/bridge.log
+   ```
+
+   Then send `/help` to your bot.
+
+To remove it, run `bridge/uninstall.sh` (try `--dry-run` first). It moves everything to the Trash and asks before
+it moves `~/clickwhisper`. Remove the extension in `chrome://extensions`.
+
+More detail: [extension/README_INSTALL.md](extension/README_INSTALL.md) and [bridge/README.md](bridge/README.md).
+
+## Usage
+
+Any plain message to the bot starts a task. One task runs at a time.
+
+| Command | What it does |
+|---|---|
+| `/stop` | Stops the current task. |
+| `/status` | What is running, the last step, time and cost so far. |
+| `/model haiku\|sonnet\|opus` | The model for the next tasks. |
+| `/sites` | Shows the allowlist. |
+| `/sites add <host>` | Adds a site, for example `/sites add example.com`. |
+| `/sites remove <host>` | Removes one. |
+| `/help` | The list above. |
+
+While a task runs you get its steps (throttled, so your phone does not buzz every second), Yes/No questions, and at
+the end a screenshot, the result and the cost. Each button works once.
+
+The bot answers in Greek for now. The commands are the same in any language.
+
+## Configuration
+
+`~/clickwhisper/config.json` (keep it `0600`):
+
+```json
+{
+  "owner_id": 123456789,
+  "model": "sonnet",
+  "allowlist": ["example.com"],
+  "limits": { "maxMinutes": 15, "maxUsd": 1, "maxSteps": 50 }
+}
+```
+
+- `owner_id`: your Telegram user ID.
+- `model`: `haiku`, `sonnet` or `opus`. The extension uses the first model of that family you added in its settings.
+- `allowlist`: hosts the agent may use without asking. `/sites` changes it from Telegram.
+- `limits`: `maxMinutes` 1 to 1440, `maxUsd` 0.01 to 100, `maxSteps` 1 to 1000. The bridge refuses to start with a
+  value outside these ranges and tells you which one. Time spent waiting for your answer counts toward `maxMinutes`.
+
+`~/clickwhisper/secrets.env` holds `TELEGRAM_BOT_TOKEN=...` and nothing else. The Anthropic key is not stored by the
+bridge; it lives in the extension's settings.
+
+After editing either file by hand, restart the bridge:
+
+```sh
+launchctl kickstart -k gui/$(id -u)/com.clickwhisper.bridge
+```
+
+The cost limit uses the price table in `extension/src/extension/anthropic-prices.ts`. Check it against Anthropic's
+pricing page. An unknown model is charged at the most expensive row, so the limit errs on the safe side.
+
+## Limitations and roadmap
+
+Be aware of these:
+
+- **Not yet run end to end on a real Mac.** The bridge and the extension have unit tests, and we ran the real bridge
+  and native host against a simulated extension and a fake Telegram. The full chain with real Chrome, real launchd
+  and the real Telegram API has not been tested yet. Expect rough edges in the install steps.
+- **macOS and Chrome only.** The install script, paths and LaunchAgent are macOS specific. The native host is
+  registered for Google Chrome, not Edge or Chromium.
+- **One person, one task at a time.**
+- **The agent cannot ask you a question.** If it wants to ask something in the middle of a task, the task ends and
+  you get the question as a step. Send a new, clearer task.
+- **A crash can repeat a message.** Telegram's update offset is kept in memory, so if the bridge crashes while it
+  handles a message, that message may start a task again after the restart. Anything consequential still asks.
+- **A service worker restart stops the task.** Chrome sometimes restarts the extension's worker. The task is left
+  "interrupted" and the bridge tells you the connection dropped.
+- **Bot replies are in Greek.**
+
+Planned:
+
+- Discord as a second chat app.
+- English replies in the bot, chosen in `config.json`.
+- Answering the agent's questions from the chat.
+- Keeping Telegram's update offset on disk.
+
+## FAQ
+
+**Does the agent see my passwords?**
+It runs in a separate Chrome profile, so it sees only what you log into there. Password, card and one-time-code
+fields are masked from the model, and it will not type into them.
+
+**Can a web page trick it into buying something?**
+Payments are refused outright, and every detected submit or send waits for your Yes. Detection is not perfect (see
+above), which is why the profile and the allowlist matter.
+
+**Why Telegram?**
+It has a simple bot API, works on every phone, and lets the bridge use long polling, so nothing on your Mac has to
+listen for incoming connections.
+
+**Which models work?**
+Bridge tasks use Anthropic models (Haiku, Sonnet, Opus). The side panel still works with every provider Nanobrowser
+supports.
+
+**What does it cost?**
+The software is free. You pay Anthropic for the tokens. The default limit is 1 USD per task.
+
+**Linux or Windows?**
+Not now. The extension would work; the bridge's install script and paths would need porting.
+
+**Is this Nanobrowser?**
+No. It is a fork with changes, and the Nanobrowser project has nothing to do with it. If you want a browser agent
+without the Telegram part, use [Nanobrowser](https://github.com/nanobrowser/nanobrowser) itself.
+
+## Development
+
+```sh
+cd bridge && node --test test/*.test.mjs
+cd extension && corepack pnpm install && corepack pnpm lint && corepack pnpm type-check && corepack pnpm test && corepack pnpm build
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Credits
+
+The extension is based on [Nanobrowser](https://github.com/nanobrowser/nanobrowser) by its authors and contributors,
+licensed under Apache-2.0. Its git history is kept in this repository. See [NOTICE](NOTICE).
+
+## License
+
+[Apache-2.0](LICENSE). Copyright 2026 Clickwhisper contributors, and the Nanobrowser authors for the code that comes
+from them.

@@ -1,0 +1,19 @@
+Clickwhisper
+Copyright 2026 Clickwhisper contributors
+https://github.com/Veviloos/clickwhisper
+
+The browser extension in extension/ is a modified version of Nanobrowser
+(https://github.com/nanobrowser/nanobrowser), licensed under the Apache License,
+Version 2.0. Nanobrowser is the work of its own authors and contributors. Its
+git history is kept in this repository, and their copyright notices in the
+source files are kept unchanged.
+
+The original project did not ship a NOTICE file. This file was added by the
+Clickwhisper contributors to state where the code comes from, as section 4 of
+the Apache License asks for modified works. Files we changed say so in their
+first line ("Modified by Clickwhisper contributors, 2026: ..."); files we
+added carry their own Apache-2.0 header. The bridge in bridge/ was written for
+Clickwhisper.
+
+"Nanobrowser" and its logo belong to their owners. This project is not
+affiliated with or endorsed by the Nanobrowser project.
