@@ -211,6 +211,23 @@ test('the step that asks is shown before its question', async () => {
   } finally { mock.timers.reset(); }
 });
 
+test('a file saved during a task is offered after the result and the screenshot', async () => {
+  const { b, ext, p, calls, texts } = setup();
+  b.ext = ext;
+  await b.handleUpdate(msg(OWNER, 'task'));
+  const id = ext.sent[0].id;
+  fs.writeFileSync(path.join(p.downloads, 'a.txt'), 'x');
+  await b.handleExtMessage({ type: 'file', id, name: 'a.txt' });
+  assert.ok(!texts().some((t) => t.includes('Saved on the Mac')), 'held while the task runs');
+  await b.handleExtMessage({ type: 'screenshot', id, caption: 'Final page', jpegBase64: Buffer.from('jpg').toString('base64') });
+  await b.handleExtMessage({ type: 'result', id, ok: true, text: 'done' });
+  const order = calls.map((c) => (c.method === 'sendPhoto' ? 'photo' : String(c.body?.text ?? '')));
+  const result = order.indexOf('✅ done');
+  const offer = order.findIndex((t) => t.includes('Saved on the Mac'));
+  assert.ok(result !== -1 && offer > result && offer > order.indexOf('photo'));
+  await b.handleUpdate(cb(OWNER, calls[offer].body.reply_markup.inline_keyboard[0][1].callback_data)); // No: clears its timer
+});
+
 test('forbidden, error, cost and screenshot are forwarded', async () => {
   const { b, calls, texts } = setup();
   await b.handleExtMessage({ type: 'forbidden', id: 't', kind: 'payment', url: 'https://shop', detail: 'checkout' });

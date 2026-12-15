@@ -29,6 +29,7 @@ All notable changes to this project are written down here. The format follows
 - Downloads during a bridge task wait for the owner's Yes before Chrome writes anything (no more file saved before
   the answer), and go to `~/Downloads/clickwhisper`. The bot says where the file is and asks before sending a copy to
   Telegram. Chrome's download folder no longer has to be changed.
+- A file saved during a task is offered (where it is, copy or not) after the result and the final screenshot.
 - The step that leads to a question is shown before the question; the final "done" step is no longer sent.
 - A download that Chrome finished before the answer (another extension named it) is still moved and offered on Yes;
   on No the owner is told it is already in Downloads.

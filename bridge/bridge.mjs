@@ -330,7 +330,7 @@ export class Bridge {
     if (!this.ext) return this.send('Chrome or the extension is not connected.');
     const id = crypto.randomUUID();
     const { limits, model, allowlist } = this.config;
-    this.task = { id, text, startedAt: Date.now() };
+    this.task = { id, text, startedAt: Date.now(), files: [] };
     this.task.timer = setTimeout(() => this.stopTask(`Hit the ${limits.maxMinutes}-minute limit, so I stopped it.`), limits.maxMinutes * 60_000);
     this.extSend({ type: 'task', id, text, model, limits: { ...limits }, allowlist: [...allowlist] });
     this.log('task start', id);
@@ -375,7 +375,7 @@ export class Bridge {
       case 'started': return this.log('extension started', cut(m.id, 60));
       case 'pong': return;
       case 'step': if (current) this.queueStep(cut(m.text, 300)); return;
-      case 'screenshot': return this.sendScreenshot(m);
+      case 'screenshot': return (this.photo = this.sendScreenshot(m));
       case 'file': return this.offerCopy(m);
       case 'cost': {
         // The extension sends cost after every model reply (running total): keep the latest and show it
@@ -388,9 +388,13 @@ export class Bridge {
         if (!current) return this.log('result for unknown/old task', cut(m.id, 60));
         await this.flushStep();
         this.log('task end', m.id, m.ok === true);
-        const costLine = this.task.costLine;
+        const { costLine, files } = this.task;
         this.endTask();
-        return this.send(`${m.ok === true ? '✅' : '❌'} ${cut(plain(m.text), 3800)}${costLine ? '\n' + costLine : ''}`);
+        await this.send(`${m.ok === true ? '✅' : '❌'} ${cut(plain(m.text), 3800)}${costLine ? '\n' + costLine : ''}`);
+        // Files saved during the task come last: after the result and its final screenshot.
+        await this.photo;
+        for (const f of files) await this.offerCopy(f);
+        return;
       case 'forbidden':
         return this.send(`⛔ Not allowed (${cut(m.kind, 30)}), so I didn't do it.\n${cut(m.url, 300)}\n${cut(m.detail, 1000)}`);
       case 'approval_request': return this.askApproval(m);
@@ -448,6 +452,8 @@ export class Bridge {
 
   // A file is on the Mac: say where, and send a copy to Telegram only if the owner says Yes.
   async offerCopy(m) {
+    // shortcut: a file held for a task that never sends its result (extension gone) is not offered; it stays on the Mac.
+    if (this.task && m.id === this.task.id) return void this.task.files.push(m);
     let name = m.name;
     if (typeof m.path === 'string') {
       const mv = await moveIntoDownloads(this.paths, m.name, m.path);
