@@ -81,9 +81,11 @@ export function createServer(dataDir) {
 
   /** The account of the bearer token; a new account only while the server has room for one. */
   function account(req, create) {
-    // Behind the HTTPS proxy every request comes from 127.0.0.1: the proxy's X-Forwarded-For names the device.
+    // Behind the HTTPS proxy or Cloudflare tunnel every request comes from 127.0.0.1: the proxy names the device
+    // (CF-Connecting-IP from Cloudflare, else the last X-Forwarded-For entry, the one the proxy itself added).
     const local = /^(127\.|::1$|::ffff:127\.)/.test(req.socket.remoteAddress ?? '');
-    const ip = (local && String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim()) || req.socket.remoteAddress || '';
+    const fwd = local ? String(req.headers['cf-connecting-ip'] ?? '').trim() || String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim() : '';
+    const ip = fwd || req.socket.remoteAddress || '';
     const f = failures.get(ip);
     if (f && f.until > Date.now()) throw new HttpError(429, 'Too many wrong tokens. Try again later.');
     const m = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '');

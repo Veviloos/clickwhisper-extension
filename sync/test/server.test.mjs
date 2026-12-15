@@ -63,5 +63,8 @@ test('wrong tokens lock out one device, not the others behind the proxy', async 
   for (let i = 0; i < 10; i++) await call('GET', '/v1/items', OTHER, undefined, bad);
   assert.equal((await call('GET', '/v1/items', TOK, undefined, bad)).status, 429);
   assert.equal((await call('GET', '/v1/items', TOK, undefined, { 'x-forwarded-for': '198.51.100.7' })).status, 200);
+  for (let i = 0; i < 10; i++) await call('GET', '/v1/items', OTHER, undefined, { 'cf-connecting-ip': '192.0.2.5' });
+  assert.equal((await call('GET', '/v1/items', TOK, undefined, { 'cf-connecting-ip': '192.0.2.5' })).status, 429);
+  assert.equal((await call('GET', '/v1/items', TOK, undefined, { 'cf-connecting-ip': '192.0.2.6' })).status, 200);
   srv.close();
 });

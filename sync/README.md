@@ -28,6 +28,10 @@ sync.example.com {
 }
 ```
 
+Or with a **Cloudflare tunnel** (no open ports on the server): a public hostname such as `sync.example.com` → `http://127.0.0.1:8787`.
+Leave Cloudflare Access off for it (the apps don't log in; the token protects it), and don't put a browser challenge
+(Bot Fight Mode, "I'm Under Attack") in front of it: the apps can't answer one.
+
 No domain? `<your-ip-with-dashes>.sslip.io` (for example `203-0-113-9.sslip.io`) points to your server's IP and gets a free certificate the same way.
 Open port 443 (and 80 for the certificate) in the firewall. Port 8787 stays closed.
 
@@ -52,7 +56,7 @@ All calls send `Authorization: Bearer <token>`. The token and the encryption key
 - `GET /v1/items?since=N&wait=30` — items changed after `seq` N, waiting up to 30 s for a change → `{ "seq", "items": [{ "id", "seq", "data", "deleted" }] }`.
 - `GET /v1/health`.
 
-Ten wrong tokens from one address lock it out for 15 minutes (behind the proxy, by `X-Forwarded-For`).
+Ten wrong tokens from one address lock it out for 15 minutes (behind a proxy, by `CF-Connecting-IP` or `X-Forwarded-For`).
 
 ## Remove
 
