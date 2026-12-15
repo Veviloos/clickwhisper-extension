@@ -1,10 +1,14 @@
 import { t as tr } from './i18n.ts';
-import type { Cite, Msg, Source, ToolEvent, ToolRun } from './types';
+import type { Artifact, Cite, Label, Msg, Source, ToolEvent, ToolRun } from './types';
 
-/** Applies one Chrome tool event to the reply that is streaming. */
+export const label = (l?: Label) => (l ? tr(l.t, { name: l.name }) : '');
+
+/** Applies one tool event to the reply that is streaming. */
 export function applyTool(m: Msg, ev: ToolEvent): Msg {
   const tools = m.tools ?? [];
-  if (ev.start !== undefined) return { ...m, tools: [...tools, { id: ev.id, task: ev.start, at: m.text.length, steps: [], ...(ev.kind ? { kind: ev.kind } : {}) }] };
+  if (ev.start !== undefined) {
+    return { ...m, tools: [...tools, { id: ev.id, task: ev.start, at: m.text.length, steps: [], ...(ev.kind ? { kind: ev.kind } : {}), ...(ev.title ? { title: ev.title } : {}) }] };
+  }
   return {
     ...m,
     tools: tools.map((t): ToolRun => {
@@ -13,13 +17,31 @@ export function applyTool(m: Msg, ev: ToolEvent): Msg {
       if (ev.ask) return { ...t, ask: ev.ask };
       if (ev.answered) {
         const a = ev.answered;
-        const what = a.timedOut ? 'No answer, so not allowed' : a.approved ? 'Allowed' : 'Not allowed';
-        return { ...t, ask: undefined, steps: [...t.steps, `${tr(what)}: ${t.ask?.host || tr('this step')}`] };
+        const what = a.timedOut ? 'No answer, so not allowed' : a.answer === 'always' ? 'Always allowed' : a.answer === 'once' ? 'Allowed' : 'Not allowed';
+        return { ...t, ask: undefined, steps: [...t.steps, tr(what) + (t.ask?.title.name ? `: ${t.ask.title.name}` : '')] };
       }
       if (ev.done) return { ...t, ask: undefined, done: ev.done };
       return t;
     }),
   };
+}
+
+/** Adds an artifact card at this point of the reply. */
+export const addArtifact = (m: Msg, a: Artifact): Msg =>
+  ({ ...m, tools: [...(m.tools ?? []), { id: `artifact:${(m.tools ?? []).length}`, kind: 'artifact', task: a.title, at: m.text.length, steps: [], artifact: a }] });
+
+/** What the model reads of an earlier reply: its text with a short line for each tool it used, where it used it. */
+export function historyText(m: Msg) {
+  let out = '', pos = 0;
+  for (const t of m.tools ?? []) {
+    out += m.text.slice(pos, t.at);
+    pos = Math.max(pos, t.at);
+    const what = t.kind === 'artifact' ? `artifact "${t.artifact?.id}" (${t.artifact?.type}): ${t.task}`
+      : t.kind === 'search' ? `web search: ${t.steps[0] ?? ''}`
+      : `${t.title ? tr(t.title.t, { name: t.title.name }) : 'Use Chrome'}: ${t.task}${t.done ? ` → ${t.done.ok ? '' : 'failed: '}${t.done.text.slice(0, 600)}` : ''}`;
+    out += `\n[${what}]\n`;
+  }
+  return out + m.text.slice(pos);
 }
 
 /** Records the sources of the text streamed so far, at its end. */

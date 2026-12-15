@@ -8,7 +8,10 @@ contextBridge.exposeInMainWorld('api', {
   models: () => ipcRenderer.invoke('models:list'),
   start: (reqId: string, req: unknown) => ipcRenderer.invoke('chat:start', reqId, req),
   stop: (reqId: string) => ipcRenderer.invoke('chat:stop', reqId),
-  approve: (tok: string, approved: boolean, always: boolean) => ipcRenderer.invoke('chrome:approve', tok, approved, always),
+  answer: (tok: string, answer: 'once' | 'always' | 'deny') => ipcRenderer.invoke('tool:answer', tok, answer),
+  /** Calls a tool file's own IPC channel (electron/tools/*): only these prefixes. */
+  invoke: (channel: string, ...args: unknown[]) =>
+    /^(mac|code|connectors|memory|artifacts):[a-zA-Z]+$/.test(channel) ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error('Unknown channel')),
   onChatEvent: (cb: (reqId: string, ev: unknown) => void) => {
     const fn = (_e: unknown, reqId: string, ev: unknown) => cb(reqId, ev);
     ipcRenderer.on('chat:event', fn);

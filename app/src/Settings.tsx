@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import type { Model, Provider, Settings, Theme } from './types';
 import { cleanError, Icon, I } from './ui';
 import { count, t } from './i18n';
+import { MemoryTab } from './MemoryTab';
+import { ConnectorsTab } from './Connectors';
 
-export type Tab = 'general' | 'appearance' | 'providers' | 'data';
+export type Tab = 'general' | 'appearance' | 'providers' | 'memory' | 'connectors' | 'data';
 export const modelKey = (m: Model) => `${m.provider}:${m.id}`;
 
 function ProviderRow({ p, error, count: n, onSave }: { p: Provider; error?: string; count: number; onSave(patch: { key?: string | null; url?: string | null }): Promise<void> }) {
@@ -54,10 +56,10 @@ export function SettingsModal(p: {
       <div className="modal" role="dialog" aria-label={t('Settings')}>
         <nav className="modal-nav">
           <h2>{t('Settings')}</h2>
-          {(['general', 'appearance', 'providers', 'data'] as const).map((x) => (
+          {(['general', 'appearance', 'providers', 'memory', 'connectors', 'data'] as const).map((x) => (
             <button key={x} className={'nav-item' + (tab === x ? ' active' : '')} onClick={() => setTab(x)}>{t(x[0].toUpperCase() + x.slice(1))}</button>
           ))}
-          <div className="version">Clickwhisper 0.3.2</div>
+          <div className="version">Clickwhisper 0.4.0</div>
         </nav>
         <section className="modal-body">
           <button className="icon-btn close" onClick={p.onClose} aria-label={t('Close')}><Icon d={I.x} size={18} /></button>
@@ -107,6 +109,8 @@ export function SettingsModal(p: {
               </select>
             </>
           )}
+          {tab === 'memory' && <MemoryTab />}
+          {tab === 'connectors' && <ConnectorsTab />}
           {tab === 'data' && (
             <>
               <h3>{t('Data')}</h3>

@@ -2,7 +2,7 @@
 
 A desktop app for Clickwhisper: Electron, React and TypeScript, in the logo's colours with light and dark themes.
 
-**State (0.3.2):** chat window and sidebar with past chats; answers stream word by word with a Stop button and show
+**State (0.4.0):** chat window and sidebar with past chats; answers stream word by word with a Stop button and show
 Markdown (bold, lists, tables, code with a copy button); attachments (images and text files, by paperclip or
 drag-and-drop); Projects (name, custom instructions, files, used by their chats); providers in Settings: Anthropic,
 OpenAI, Google Gemini, OpenRouter, any OpenAI-compatible server and Ollama, each with its own key kept encrypted with
@@ -20,7 +20,13 @@ the first time, right-click it and choose Open.
 Tested by its builder only against a local stand-in server, not with real keys. Attached images are stored in the chat
 history, so many large images make that file big.
 
-Not there yet: controlling the Mac with Allow prompts, memory, connectors, artifacts.
+0.4.0 adds: using the Mac (screenshots, clicks, typing; asks per app), memory (Settings → Memory), connectors (MCP
+servers, Settings → Connectors), artifacts in a side panel, and Code (a folder per chat with file tools and commands).
+Every action that changes something asks first in the chat. The tools live in `electron/tools/` (one file each, with the
+shared contract in `types.ts`).
+
+Not there yet: OAuth sign-in for connectors (e.g. Gmail, Drive), the Telegram sync. Using the Mac has only been tested
+in code, not yet on a real Mac.
 
 The app was generated with [Craft Anything](https://github.com/storytold/craft-anything) in clean-room mode:
 it was given written descriptions only. No code, text or graphics from other apps were used.
@@ -34,4 +40,4 @@ npm run build
 npx electron .        # or: npm run package
 ```
 
-`npm run build` runs the unit tests (`src/history.test.mts`, `src/tools.test.mts`, `src/i18n.test.mts`, `electron/providers.test.mts`), makes the icon, type-checks and builds into `dist/` and `dist-electron/`.
+`npm run build` runs the unit tests (in `src/` and `electron/`, including the tool libraries), makes the icon, type-checks and builds into `dist/` and `dist-electron/`.

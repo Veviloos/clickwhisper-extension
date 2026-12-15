@@ -2,10 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { readAll, useFileDrop } from './files';
 import { groupChats, titleFrom } from './history';
 import Markdown from './Markdown';
-import { addCite, applyTool, segments } from './tools';
+import { addArtifact, addCite, applyTool, historyText, label, segments } from './tools';
+import { ArtifactPanel } from './Artifacts';
 import { ProjectPage, ProjectsList, systemFor } from './Projects';
 import { modelKey, SettingsModal, type Tab } from './Settings';
-import type { Attachment, Chat, Model, Msg, Project, Provider, Settings, ToolRun } from './types';
+import type { Artifact, Attachment, Chat, Model, Msg, Project, Provider, Settings, ToolRun } from './types';
 import { ago, AttachmentChip, Icon, I, Mark } from './ui';
 import { count, setLang, t } from './i18n';
 import wordmarkDark from './brand/wordmark-dark.svg';
@@ -57,6 +58,8 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<Tab | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [draftModel, setDraftModel] = useState<string | null>(null);
+  const [draftFolder, setDraftFolder] = useState<string | undefined>(undefined);
+  const [panel, setPanel] = useState<Artifact | null>(null);
   const [streaming, setStreaming] = useState<{ reqId: string; chatId: string } | null>(null);
   const streamRef = useRef(streaming);
 
@@ -82,8 +85,9 @@ export default function App() {
     setChats((cs) => cs.map((c) => c.id !== s.chatId ? c : {
       ...c, updatedAt: Date.now(),
       messages: c.messages.map((m, i) => i < c.messages.length - 1 ? m
-        : { ...(ev.tool ? applyTool(m, ev.tool) : ev.cite ? addCite(m, ev.cite) : m), text: m.text + (ev.text ?? ''), streaming: !ev.done, stopped: ev.stopped || undefined, error: ev.error ?? m.error }),
+        : { ...(ev.tool ? applyTool(m, ev.tool) : ev.cite ? addCite(m, ev.cite) : ev.artifact ? addArtifact(m, ev.artifact) : m), text: m.text + (ev.text ?? ''), streaming: !ev.done, stopped: ev.stopped || undefined, error: ev.error ?? m.error }),
     }));
+    if (ev.artifact) setPanel(ev.artifact); // a new artifact opens beside the chat, as it is made
     if (ev.done) { streamRef.current = null; setStreaming(null); }
   }), []);
   const stop = () => { if (streamRef.current) window.api.stop(streamRef.current.reqId); };
@@ -110,8 +114,8 @@ export default function App() {
   const openSettings = (tab: Tab = 'general') => setSettingsTab(tab);
   const picker: Picker = { value: model, onChange: setModel, models, errors: anyProvider ? modelList?.errors ?? {} : {}, names, onManage: () => openSettings('providers') };
 
-  const newChat = () => { setCurrentId(null); setView('chat'); setDraftModel(null); };
-  const openChat = (id: string) => { setCurrentId(id); setView('chat'); };
+  const newChat = () => { setCurrentId(null); setView('chat'); setDraftModel(null); setDraftFolder(undefined); setPanel(null); };
+  const openChat = (id: string) => { setCurrentId(id); setView('chat'); setPanel(null); };
   const openProject = (id: string) => { setProjectId(id); setView('project'); setDraftModel(null); };
   const renameChat = (id: string, title: string) => setChats((cs) => cs.map((c) => (c.id === id ? { ...c, title } : c)));
   const deleteChat = (id: string) => {
@@ -141,7 +145,7 @@ export default function App() {
     if (streamRef.current) return;
     const now = Date.now();
     const base: Chat = (!inProject && inChat ? current : null)
-      ?? { id: crypto.randomUUID(), title: titleFrom(text || attachments[0]?.name || ''), model, createdAt: now, updatedAt: now, messages: [], projectId: inProject };
+      ?? { id: crypto.randomUUID(), title: titleFrom(text || attachments[0]?.name || ''), model, createdAt: now, updatedAt: now, messages: [], projectId: inProject, ...(draftFolder ? { folder: draftFolder } : {}) };
     const user: Msg = { role: 'user', text, at: now, ...(attachments.length ? { attachments } : {}) };
     const chat: Chat = { ...base, model: pick(base.model), updatedAt: now, messages: [...base.messages, user, { role: 'assistant', text: '', at: now, streaming: true }] };
     setChats((cs) => [chat, ...cs.filter((c) => c.id !== chat.id)]);
@@ -152,8 +156,8 @@ export default function App() {
     setStreaming(s);
     const turns = chat.messages.slice(0, -1)
       .filter((m) => m.error !== true && (m.text || m.attachments?.length))
-      .map((m) => ({ role: m.role, content: m.text, ...(m.attachments ? { attachments: m.attachments } : {}) }));
-    window.api.start(s.reqId, { model: chat.model, system: systemFor(projects.find((p) => p.id === chat.projectId)), turns });
+      .map((m) => ({ role: m.role, content: m.role === 'assistant' ? historyText(m) : m.text, ...(m.attachments ? { attachments: m.attachments } : {}) }));
+    window.api.start(s.reqId, { model: chat.model, system: systemFor(projects.find((p) => p.id === chat.projectId)), chatId: chat.id, folder: chat.folder, turns });
   }
 
   useEffect(() => {
@@ -170,8 +174,12 @@ export default function App() {
 
   if (!ready) return <div className="app" />;
 
+  const folder = inChat ? current.folder : draftFolder;
+  const setFolder = (f: string | undefined) =>
+    inChat ? setChats((cs) => cs.map((c) => (c.id === current.id ? { ...c, folder: f } : c))) : setDraftFolder(f);
   const composer = (key: string, placeholder: string, inProject?: string) => (
-    <Composer key={key} onSend={(t, a) => send(t, a, inProject)} onStop={stop} streaming={!!streaming} picker={picker} placeholder={placeholder} />
+    <Composer key={key} onSend={(t, a) => send(t, a, inProject)} onStop={stop} streaming={!!streaming} picker={picker} placeholder={placeholder}
+      folder={folder} onFolder={setFolder} />
   );
   const toggle = (
     <button className="icon-btn nodrag" onClick={() => setCollapsed((v) => !v)} title={t('Toggle sidebar (⌘\\)')} aria-label={t('Toggle sidebar (⌘\\)')}>
@@ -189,7 +197,7 @@ export default function App() {
       <ProjectPage project={project} chats={chats} composer={composer('p' + project.id, t('Start a chat in {name}…', { name: project.name }), project.id)}
         onChange={(patch) => updateProject(project.id, patch)} onDelete={() => deleteProject(project.id)} onOpenChat={openChat} />
     );
-  } else if (current) body = <Thread chat={current} composer={composer(current.id, t('Reply…'))} />;
+  } else if (current) body = <Thread chat={current} composer={composer(current.id, t('Reply…'))} onOpen={setPanel} />;
   else {
     body = (
       <div className="welcome">
@@ -222,6 +230,7 @@ export default function App() {
         </header>
         {body}
       </main>
+      {panel && view === 'chat' && <ArtifactPanel a={panel} dark={dark} onClose={() => setPanel(null)} />}
       {settingsTab && (
         <SettingsModal tab={settingsTab} settings={settings} setSettings={setSettings}
           providers={providers} models={anyProvider ? modelList?.models ?? [] : [DEMO]} modelErrors={modelList?.errors ?? {}}
@@ -236,6 +245,8 @@ export default function App() {
     </div>
   );
 }
+
+const ARTIFACT_KIND = { html: 'Page', markdown: 'Document', svg: 'Picture', code: 'Code', mermaid: 'Diagram' } as const;
 
 function greeting() {
   const h = new Date().getHours();
@@ -346,7 +357,10 @@ function ModelPicker({ value, onChange, models, errors, names, onManage }: Picke
   );
 }
 
-function Composer({ onSend, onStop, streaming, picker, placeholder }: { onSend(t: string, a: Attachment[]): void; onStop(): void; streaming: boolean; picker: Picker; placeholder: string }) {
+function Composer({ onSend, onStop, streaming, picker, placeholder, folder, onFolder }: {
+  onSend(t: string, a: Attachment[]): void; onStop(): void; streaming: boolean; picker: Picker; placeholder: string;
+  folder?: string; onFolder(f: string | undefined): void;
+}) {
   const [text, setText] = useState('');
   const [atts, setAtts] = useState<Attachment[]>([]);
   const [problem, setProblem] = useState('');
@@ -378,6 +392,17 @@ function Composer({ onSend, onStop, streaming, picker, placeholder }: { onSend(t
           <button className="icon-btn" title={t('Attach images or text files')} aria-label={t('Attach images or text files')} onClick={() => fileInput.current?.click()}><Icon d={I.clip} size={18} /></button>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = ''; }} />
           <ModelPicker {...picker} />
+          {folder ? (
+            <span className="folder-chip" title={folder}>
+              <Icon d={I.folder} size={14} />{folder.split('/').filter(Boolean).pop()}
+              <button onClick={() => onFolder(undefined)} aria-label={t('Stop working in this folder')} title={t('Stop working in this folder')}><Icon d={I.x} size={12} /></button>
+            </span>
+          ) : (
+            <button className="icon-btn" title={t('Work in a folder (Code)')} aria-label={t('Work in a folder (Code)')}
+              onClick={async () => { const f = await window.api.invoke('code:pickFolder'); if (typeof f === 'string') onFolder(f); }}>
+              <Icon d={I.code} size={18} />
+            </button>
+          )}
         </div>
         {streaming
           ? <button className="send stop" onClick={onStop} aria-label={t('Stop')} title={t('Stop (Esc)')}><span className="stop-square" /></button>
@@ -387,7 +412,7 @@ function Composer({ onSend, onStop, streaming, picker, placeholder }: { onSend(t
   );
 }
 
-function Thread({ chat, composer }: { chat: Chat; composer: React.ReactNode }) {
+function Thread({ chat, composer, onOpen }: { chat: Chat; composer: React.ReactNode; onOpen(a: Artifact): void }) {
   const scroll = useRef<HTMLDivElement>(null);
   const last = chat.messages[chat.messages.length - 1];
   const stick = useRef(true);
@@ -397,7 +422,7 @@ function Thread({ chat, composer }: { chat: Chat; composer: React.ReactNode }) {
     <>
       <div className="scroll" ref={scroll}
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
-        <div className="thread">{chat.messages.map((m, i) => <Message key={i} m={m} />)}</div>
+        <div className="thread">{chat.messages.map((m, i) => <Message key={i} m={m} onOpen={onOpen} />)}</div>
       </div>
       <div className="composer-wrap">
         {composer}
@@ -407,7 +432,7 @@ function Thread({ chat, composer }: { chat: Chat; composer: React.ReactNode }) {
   );
 }
 
-function Message({ m }: { m: Msg }) {
+function Message({ m, onOpen }: { m: Msg; onOpen(a: Artifact): void }) {
   const [copied, setCopied] = useState(false);
   if (m.role === 'user') {
     return (
@@ -425,7 +450,7 @@ function Message({ m }: { m: Msg }) {
         {m.streaming && !m.text && !m.tools?.length && <div className="typing"><i /><i /><i /></div>}
         {!legacyError && segments(m).map((seg, i, all) => typeof seg === 'string'
           ? <Markdown key={i} text={seg + (m.streaming && i === all.length - 1 ? ' ▍' : '')} cites={m.cites} />
-          : <ChromeBlock key={seg.id} t={seg} live={!!m.streaming} />)}
+          : <ToolBlock key={seg.id} t={seg} live={!!m.streaming} onOpen={onOpen} />)}
         {(legacyError || typeof m.error === 'string') && <div className="problem">{legacyError ? m.text : m.error}</div>}
         {m.stopped && <div className="muted small">{t('Stopped')}</div>}
         {!m.streaming && m.text && (
@@ -441,17 +466,26 @@ function Message({ m }: { m: Msg }) {
   );
 }
 
-function ChromeBlock({ t: r, live }: { t: ToolRun; live: boolean }) {
+function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a: Artifact): void }) {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState('');
   const running = live && !r.done;
   const last = r.steps[r.steps.length - 1];
-  const answer = (approved: boolean, always = false) => { if (!r.ask) return; setSent(r.ask.tok); window.api.approve(r.ask.tok, approved, always); };
+  const answer = (a: 'once' | 'always' | 'deny') => { if (!r.ask) return; setSent(r.ask.tok); window.api.answer(r.ask.tok, a); };
+  if (r.kind === 'artifact' && r.artifact) {
+    const a = r.artifact;
+    return (
+      <button className="artifact-card" onClick={() => onOpen(a)}>
+        <span className="artifact-icon"><Icon d={I.file} size={18} /></span>
+        <span><b>{a.title}</b><small>{t(ARTIFACT_KIND[a.type])}{a.language ? ` · ${a.language}` : ''} · {t('Click to open')}</small></span>
+      </button>
+    );
+  }
   return (
     <>
       <div className={'tool' + (r.done && !r.done.ok ? ' failed' : '')}>
         <button className="tool-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-          <span className={'tool-dot' + (running ? ' pulse' : '')} />
+          <span className={'tool-dot' + (running ? ' pulse' : r.done && !r.done.ok ? ' bad' : r.done ? ' good' : '')} />
           {r.kind === 'search' ? (
             <>
               <b>{t(running ? 'Searching the web…' : 'Searched the web')}</b>
@@ -460,8 +494,8 @@ function ChromeBlock({ t: r, live }: { t: ToolRun; live: boolean }) {
             </>
           ) : (
             <>
-              <b>{t('Use Chrome')}</b>
-              <span className="muted">· {count(r.steps.length, '1 step', '{n} steps')}{r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
+              <b>{label(r.title) || t('Use Chrome')}</b>
+              <span className="muted tool-sub">· {!r.title || r.title.t === 'Use Chrome' ? count(r.steps.length, '1 step', '{n} steps') : r.task}{r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
             </>
           )}
           <Icon d={I.chevron} size={14} />
@@ -481,12 +515,12 @@ function ChromeBlock({ t: r, live }: { t: ToolRun; live: boolean }) {
       </div>
       {live && r.ask && (
         <div className="ask" role="group" aria-label={t('Permission')}>
-          <b>{r.ask.host ? t('Allow Clickwhisper on {name}?', { name: r.ask.host }) : t('Allow this step?')}</b>
-          <p>{r.ask.text}</p>
+          <b>{label(r.ask.title)}</b>
+          {r.ask.text && <p>{r.ask.text}</p>}
           <div className="ask-btns">
-            <button className="btn primary" disabled={sent === r.ask.tok} onClick={() => answer(true)}>{t('Allow')}</button>
-            {r.ask.host && <button className="btn" disabled={sent === r.ask.tok} onClick={() => answer(true, true)}>{t('Always for this site')}</button>}
-            <button className="btn" disabled={sent === r.ask.tok} onClick={() => answer(false)}>{t('Deny')}</button>
+            <button className="btn primary" disabled={sent === r.ask.tok} onClick={() => answer('once')}>{t('Allow')}</button>
+            {r.ask.always && <button className="btn" disabled={sent === r.ask.tok} onClick={() => answer('always')}>{label(r.ask.always)}</button>}
+            <button className="btn" disabled={sent === r.ask.tok} onClick={() => answer('deny')}>{t('Deny')}</button>
           </div>
         </div>
       )}

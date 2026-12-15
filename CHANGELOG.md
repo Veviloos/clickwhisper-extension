@@ -18,6 +18,18 @@ All notable changes to this project are written down here. The format follows
 - `app/` 0.3.1: with Anthropic models the app searches the web itself (Anthropic's web search tool), which is much
   faster than Chrome for facts like weather or news. The search shows as a block with its results. From 0.3.2 the sources sit as
   small chips with the site's name right after the sentence they back (not as a list under the answer). If web search is off in the Anthropic Console, the app asks again without it.
+- `app/` 0.4.0: everything the plan still had, each with Allow cards in the chat (Allow / an "always" choice / Deny):
+  - **Use the Mac** (tool `computer`, macOS only): screenshots, clicks, typing, keys, scrolling, opening apps. Asks before
+    seeing the screen and before using each app, per chat. Needs Screen Recording and Accessibility for Clickwhisper.
+  - **Memory**: the model saves and forgets short facts about you; they go into every chat while Memory is on.
+    Settings → Memory shows them, with forget and turn off.
+  - **Connectors**: MCP servers, remote (URL, optional headers) or a local command. Settings → Connectors. Each tool asks
+    before its first run ("Always allow" is saved). Servers that need an OAuth sign-in are not supported yet.
+  - **Artifacts**: pages and small apps, documents, pictures, diagrams (Mermaid) and code open in a panel beside the chat,
+    with Preview/Code, copy and download. Pages run in a sandbox that cannot reach other servers.
+  - **Code**: pick a folder for a chat (the code button by the model picker); the model can list, read, search, write and
+    edit files there and run commands, asking before edits and before each command.
+  - Earlier replies keep a short line for each tool they used, so the model knows what it did before.
 - Bridge: a second socket, `run/app.sock`, for the Mac app. Its tasks, steps and approvals go to the app only.
 
 ### Changed

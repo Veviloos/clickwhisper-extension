@@ -41,7 +41,7 @@ addCallParts(ac, deltaOf('anthropic', '{"type":"content_block_start","index":1,"
 addCallParts(ac, deltaOf('anthropic', '{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\\"task\\":"}}').calls!);
 addCallParts(ac, deltaOf('anthropic', '{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\\"x\\"}"}}').calls!);
 assert.deepEqual(ac, [{ index: 1, id: 'tu1', name: 'use_chrome', args: '{"task":"x"}' }]);
-const at = toolTurn('anthropic', 'Let me look.', ac, ['done']) as any[];
+const at = toolTurn('anthropic', 'Let me look.', ac, [{ text: 'done' }]) as any[];
 assert.deepEqual(at[0].content[1], { type: 'tool_use', id: 'tu1', name: 'use_chrome', input: { task: 'x' } });
 assert.deepEqual(at[1].content[0], { type: 'tool_result', tool_use_id: 'tu1', content: 'done' });
 
@@ -49,11 +49,11 @@ const oc: any[] = [];
 addCallParts(oc, deltaOf('openai', '{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"use_chrome","arguments":""}}]}}]}').calls!);
 addCallParts(oc, deltaOf('openai', '{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\\"task\\":\\"y\\"}"}}]}}]}').calls!);
 assert.deepEqual(oc, [{ index: 0, id: 'c1', name: 'use_chrome', args: '{"task":"y"}' }]);
-const ot = toolTurn('openai', '', oc, ['ok']) as any[];
+const ot = toolTurn('openai', '', oc, [{ text: 'ok' }]) as any[];
 assert.equal(ot[0].tool_calls[0].function.arguments, '{"task":"y"}');
 assert.deepEqual(ot[1], { role: 'tool', tool_call_id: 'c1', content: 'ok' });
 
-const withTools = JSON.parse(chatRequest({ id: 'openai', base: 'https://o/v1', key: 'k' }, 'm', '', [{ role: 'user', content: 'hi' }], true, ot).init.body);
+const withTools = JSON.parse(chatRequest({ id: 'openai', base: 'https://o/v1', key: 'k' }, 'm', '', [{ role: 'user', content: 'hi' }], [{ name: 'use_chrome', description: 'd', schema: { type: 'object' } }], ot).init.body);
 assert.equal(withTools.tools[0].function.name, 'use_chrome');
 assert.equal(withTools.messages.length, 3);
 assert.equal(JSON.parse(a.init.body).tools, undefined);
@@ -66,6 +66,12 @@ assert.deepEqual(deltaOf('anthropic', '{"type":"content_block_start","index":1,"
   { id: 's1', results: [{ url: 'https://a.b', title: 'A' }] });
 assert.equal(deltaOf('anthropic', '{"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"s1","content":{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}}}').searched!.error, 'max_uses_exceeded');
 assert.deepEqual(deltaOf('anthropic', '{"type":"content_block_delta","index":2,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","url":"https://a.b","title":"A"}}}'), { cite: { url: 'https://a.b', title: 'A' } });
-const sr = JSON.parse(chatRequest({ id: 'anthropic', base: 'https://x/v1', key: 'k' }, 'm', '', [{ role: 'user', content: 'hi' }], true, [], true).init.body);
+const sr = JSON.parse(chatRequest({ id: 'anthropic', base: 'https://x/v1', key: 'k' }, 'm', '', [{ role: 'user', content: 'hi' }], [{ name: 'use_chrome', description: 'd', schema: { type: 'object' } }], [], true).init.body);
 assert.deepEqual(sr.tools.map((t: any) => t.name), ['use_chrome', 'web_search']);
+// Pictures in tool results: inside tool_result for Anthropic, in a following user message for OpenAI.
+const pic = { text: 'shot', image: { mime: 'image/png', data: 'QQ' } };
+assert.equal((toolTurn('anthropic', '', ac, [pic]) as any[])[1].content[0].content[1].source.data, 'QQ');
+const op = toolTurn('openai', '', oc, [pic]) as any[];
+assert.equal(op[1].content, 'shot');
+assert.equal(op[2].content[1].image_url.url, 'data:image/png;base64,QQ');
 console.log('providers self-check ok');

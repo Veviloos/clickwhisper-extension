@@ -33,19 +33,15 @@ const fileText = (a: Attachment) => `<file name="${a.name}">\n${a.data}\n</file>
 
 export type ToolCall = { id: string; name: string; args: string };
 
-/** The one tool the app offers: a task for the Clickwhisper extension in the person's Chrome. */
-const CHROME_TOOL = {
-  name: 'use_chrome',
-  description: 'Do a task in the person\'s own Chrome browser with the Clickwhisper extension: open sites, search, read pages, click and fill in forms. '
-    + 'Use it when the answer needs the live web or a website. Describe the whole task in plain words. Returns what was found or done.',
-  schema: { type: 'object', properties: { task: { type: 'string', description: 'The task, e.g. "Find tomorrow\'s weather in Berlin on a weather site".' } }, required: ['task'] },
-};
+export type ToolSpec = { name: string; description: string; schema: object };
+/** A tool's answer for the model: text, and maybe a picture. */
+export type ToolOut = { text: string; image?: { mime: string; data: string } };
 
 /**
- * extra: native messages from earlier tool rounds of this reply (see toolTurn), sent after the turns.
- * tools: offer use_chrome.
+ * tools: the app's tools offered to the model. extra: native messages from earlier tool rounds of this reply
+ * (see toolTurn), sent after the turns. search: Anthropic's own web search.
  */
-export function chatRequest(c: Conn, model: string, system: string, turns: Turn[], tools = false, extra: unknown[] = [], search = false) {
+export function chatRequest(c: Conn, model: string, system: string, turns: Turn[], tools: ToolSpec[] = [], extra: unknown[] = [], search = false) {
   let body: unknown;
   if (c.id === 'anthropic') {
     const messages = turns.map((t) => ({
@@ -59,8 +55,8 @@ export function chatRequest(c: Conn, model: string, system: string, turns: Turn[
     }));
     body = {
       model, max_tokens: 8192, stream: true, ...(system ? { system } : {}), messages: [...messages, ...extra],
-      ...(tools || search ? { tools: [
-        ...(tools ? [{ name: CHROME_TOOL.name, description: CHROME_TOOL.description, input_schema: CHROME_TOOL.schema }] : []),
+      ...(tools.length || search ? { tools: [
+        ...tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })),
         // Anthropic runs the search itself and streams the results back in the same reply.
         ...(search ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }] : []),
       ] } : {}),
@@ -82,7 +78,7 @@ export function chatRequest(c: Conn, model: string, system: string, turns: Turn[
     ];
     body = {
       model, stream: true, messages: [...messages, ...extra],
-      ...(tools ? { tools: [{ type: 'function', function: { name: CHROME_TOOL.name, description: CHROME_TOOL.description, parameters: CHROME_TOOL.schema } }] } : {}),
+      ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } })) } : {}),
     };
   }
   const url = (c.id === 'anthropic' ? c.base + '/messages' : apiBase(c) + '/chat/completions');
@@ -176,17 +172,25 @@ export function addCallParts(calls: (ToolCall & { index: number })[], parts: Cal
 }
 
 /** The native messages for one tool round: what the model said and called, then the results. */
-export function toolTurn(id: ProviderId, text: string, calls: ToolCall[], results: string[]): unknown[] {
+export function toolTurn(id: ProviderId, text: string, calls: ToolCall[], results: ToolOut[]): unknown[] {
   const input = (c: ToolCall) => { try { return JSON.parse(c.args || '{}'); } catch { return {}; } };
   if (id === 'anthropic') {
     return [
       { role: 'assistant', content: [...(text ? [{ type: 'text', text }] : []), ...calls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: input(c) }))] },
-      { role: 'user', content: calls.map((c, i) => ({ type: 'tool_result', tool_use_id: c.id, content: results[i] })) },
+      { role: 'user', content: calls.map((c, i) => ({
+        type: 'tool_result', tool_use_id: c.id,
+        content: results[i].image
+          ? [{ type: 'text', text: results[i].text }, { type: 'image', source: { type: 'base64', media_type: results[i].image!.mime, data: results[i].image!.data } }]
+          : results[i].text,
+      })) },
     ];
   }
+  // OpenAI-style tool messages take text only: pictures follow in one user message.
+  const pics = results.flatMap((r) => (r.image ? [{ type: 'image_url', image_url: { url: `data:${r.image.mime};base64,${r.image.data}` } }] : []));
   return [
     { role: 'assistant', content: text || null, tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args || '{}' } })) },
-    ...calls.map((c, i) => ({ role: 'tool', tool_call_id: c.id, content: results[i] })),
+    ...calls.map((c, i) => ({ role: 'tool', tool_call_id: c.id, content: results[i].text })),
+    ...(pics.length ? [{ role: 'user', content: [{ type: 'text', text: 'Pictures from the tool results above.' }, ...pics] }] : []),
   ];
 }
 

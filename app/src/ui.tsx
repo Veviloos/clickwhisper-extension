@@ -17,6 +17,8 @@ export const I = {
   copy: 'M9 9h10v10H9zM5 15V5h10',
   check: 'M5 12l5 5 9-10',
   x: 'M6 6l12 12M18 6L6 18',
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
 };
 
 export const Icon = ({ d, size = 16 }: { d: string; size?: number }) => (

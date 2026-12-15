@@ -5,19 +5,29 @@ export type Msg = { role: 'user' | 'assistant'; text: string; at: number; attach
 export type Cite = { at: number; sources: Source[] };
 export type Source = { url: string; title: string };
 /** A Chrome task inside a reply. at: where in the reply's text it happened. */
+/** A text to translate in the window: t is the English text (may hold {name}). */
+export type Label = { t: string; name?: string };
+export type Artifact = { id: string; title: string; type: 'html' | 'markdown' | 'svg' | 'code' | 'mermaid'; language?: string; content: string };
+/** A tool used inside a reply (Chrome, search, the Mac, code, a connector…) or an artifact. at: where in the reply's text it happened. */
 export type ToolRun = {
-  id: string; task: string; at: number; steps: string[]; kind?: 'search';
-  ask?: { tok: string; text: string; host: string }; done?: { ok: boolean; text: string; links?: Source[] };
+  id: string; task: string; at: number; steps: string[]; kind?: 'search' | 'artifact'; title?: Label;
+  ask?: { tok: string; title: Label; text: string; always?: Label };
+  done?: { ok: boolean; text: string; links?: Source[] };
+  artifact?: Artifact;
 };
-export type ToolEvent = { id: string; start?: string; kind?: 'search'; step?: string; ask?: ToolRun['ask']; answered?: { tok: string; approved: boolean; timedOut: boolean }; done?: ToolRun['done'] };
+export type ToolEvent = {
+  id: string; start?: string; kind?: 'search'; title?: Label; step?: string; ask?: ToolRun['ask'];
+  answered?: { tok: string; answer: 'once' | 'always' | 'deny'; timedOut: boolean }; done?: ToolRun['done'];
+};
 /** model is "provider:modelId", e.g. "openai:gpt-5" or "demo:sample". */
-export type Chat = { id: string; title: string; model: string; createdAt: number; updatedAt: number; messages: Msg[]; projectId?: string };
+/** folder: the folder this chat works in (Code), chosen by the person. */
+export type Chat = { id: string; title: string; model: string; createdAt: number; updatedAt: number; messages: Msg[]; projectId?: string; folder?: string };
 export type Project = { id: string; name: string; instructions: string; files: { name: string; text: string }[]; createdAt: number; updatedAt: number };
 export type Theme = 'system' | 'light' | 'dark';
 export type Settings = { name: string; theme: Theme; defaultModel: string; language: 'en' | 'el' };
 export type Model = { provider: string; id: string; name: string };
 export type Provider = { id: string; name: string; base: string; needsKey: boolean; needsUrl: boolean; url: string; hasKey: boolean; configured: boolean };
-export type ChatEvent = { text?: string; done?: boolean; stopped?: boolean; error?: string; tool?: ToolEvent; cite?: Source[] };
+export type ChatEvent = { text?: string; done?: boolean; stopped?: boolean; error?: string; tool?: ToolEvent; cite?: Source[]; artifact?: Artifact };
 
 declare global {
   interface Window {
@@ -27,9 +37,10 @@ declare global {
       providers(): Promise<Provider[]>;
       setProvider(id: string, patch: { key?: string | null; url?: string | null }): Promise<void>;
       models(): Promise<{ models: Model[]; errors: Record<string, string> }>;
-      start(reqId: string, req: { model: string; system: string; turns: { role: Msg['role']; content: string; attachments?: Attachment[] }[] }): Promise<void>;
+      start(reqId: string, req: { model: string; system: string; chatId: string; folder?: string; turns: { role: Msg['role']; content: string; attachments?: Attachment[] }[] }): Promise<void>;
       stop(reqId: string): Promise<void>;
-      approve(tok: string, approved: boolean, always: boolean): Promise<void>;
+      answer(tok: string, answer: 'once' | 'always' | 'deny'): Promise<void>;
+      invoke(channel: string, ...args: unknown[]): Promise<any>;
       onChatEvent(cb: (reqId: string, ev: ChatEvent) => void): () => void;
     };
   }

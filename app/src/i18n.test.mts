@@ -11,6 +11,12 @@ for (const f of fs.readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && f !== 'i1
   for (const m of src.matchAll(/\b(?:t|tr)\((['"])((?:\\.|(?!\1).)+)\1/g)) if (!keys.has(m[2].replace(/\\\\/g, '\\'))) missing.push(`${f}: ${m[2]}`);
   for (const m of src.matchAll(/count\([^,]+, '([^']+)', '([^']+)'\)/g)) for (const k of [m[1], m[2]]) if (!keys.has(k)) missing.push(`${f}: ${k}`);
 }
+// Texts the main process sends as labels ({ t: '…' }) in electron/tools/.
+const tools = new URL('../electron/tools/', import.meta.url);
+for (const f of fs.readdirSync(tools).filter((f) => f.endsWith('.ts'))) {
+  const src = fs.readFileSync(new URL(f, tools), 'utf8');
+  for (const m of src.matchAll(/\bt: (['"])((?:\\.|(?!\1).)+)\1/g)) if (!keys.has(m[2])) missing.push(`tools/${f}: ${m[2]}`);
+}
 assert.deepEqual(missing, []);
 
 (globalThis as any).document = { documentElement: {} };

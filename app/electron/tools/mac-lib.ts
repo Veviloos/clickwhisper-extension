@@ -1,0 +1,171 @@
+/** Pure parts of the "Use the Mac" tool: argument checks, key codes and the JXA scripts. No electron here, so it can be tested. */
+
+/** Screenshots are scaled down to at most this width (pixels) before the model sees them. */
+export const MAX_W = 1280;
+
+export type Act =
+  | { action: 'screenshot' }
+  | { action: 'list_apps' }
+  | { action: 'click'; x: number; y: number; button: 'left' | 'right' | 'double' }
+  | { action: 'type'; text: string }
+  | { action: 'key'; combo: string; code: number; flags: number }
+  | { action: 'scroll'; x: number; y: number; direction: 'up' | 'down' | 'left' | 'right'; amount: number }
+  | { action: 'open_app'; name: string };
+
+// macOS virtual key codes (ANSI layout positions).
+const KEYS: Record<string, number> = {
+  a: 0, s: 1, d: 2, f: 3, h: 4, g: 5, z: 6, x: 7, c: 8, v: 9, b: 11, q: 12, w: 13, e: 14, r: 15, y: 16, t: 17,
+  '1': 18, '2': 19, '3': 20, '4': 21, '6': 22, '5': 23, '=': 24, '9': 25, '7': 26, '-': 27, '8': 28, '0': 29,
+  ']': 30, o: 31, u: 32, '[': 33, i: 34, p: 35, l: 37, j: 38, "'": 39, k: 40, ';': 41, '\\': 42, ',': 43, '/': 44,
+  n: 45, m: 46, '.': 47, '`': 50,
+  return: 36, enter: 36, tab: 48, space: 49, delete: 51, backspace: 51, escape: 53, esc: 53, forwarddelete: 117,
+  home: 115, end: 119, pageup: 116, pagedown: 121, left: 123, right: 124, down: 125, up: 126,
+  f1: 122, f2: 120, f3: 99, f4: 118, f5: 96, f6: 97, f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111,
+};
+const MODS: Record<string, number> = {
+  cmd: 0x100000, command: 0x100000, meta: 0x100000, shift: 0x20000, ctrl: 0x40000, control: 0x40000,
+  alt: 0x80000, option: 0x80000, opt: 0x80000, fn: 0x800000,
+};
+
+/** "cmd+shift+z" → key code and CGEventFlags, or an error text. */
+export function parseCombo(combo: string): { code: number; flags: number } | string {
+  const parts = combo.toLowerCase().split('+').map((p) => p.trim());
+  const key = parts.pop() ?? '';
+  let flags = 0;
+  for (const m of parts) {
+    if (!(m in MODS)) return `Unknown modifier "${m}". Use cmd, shift, ctrl, alt or fn.`;
+    flags |= MODS[m];
+  }
+  return key in KEYS ? { code: KEYS[key], flags } : `Unknown key "${key}". Use a letter, digit, return, tab, space, delete, escape, arrows, home, end, pageup, pagedown or f1-f12.`;
+}
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
+
+/** Checks the model's arguments; returns the action or an error text. */
+export function parseArgs(a: any): Act | string {
+  const action = a?.action;
+  if (action === 'screenshot' || action === 'list_apps') return { action };
+  if (action === 'click' || action === 'scroll') {
+    const x = num(a.x), y = num(a.y);
+    if (!(x >= 0 && y >= 0)) return `${action} needs x and y: pixels in the latest screenshot.`;
+    if (action === 'click') {
+      const button = a.button ?? 'left';
+      return ['left', 'right', 'double'].includes(button) ? { action, x, y, button } : 'button must be left, right or double.';
+    }
+    const direction = a.direction ?? 'down';
+    if (!['up', 'down', 'left', 'right'].includes(direction)) return 'direction must be up, down, left or right.';
+    const amount = Math.min(20, Math.max(1, Math.round(num(a.amount ?? 3)) || 3));
+    return { action, x, y, direction, amount };
+  }
+  if (action === 'type') {
+    const text = typeof a.text === 'string' ? a.text.replace(/\r\n?/g, '\n') : '';
+    if (!text) return 'type needs text.';
+    return text.length > 2000 ? 'Type at most 2000 characters at once.' : { action, text };
+  }
+  if (action === 'key') {
+    const combo = typeof a.combo === 'string' ? a.combo.trim() : '';
+    if (!combo) return 'key needs a combo, e.g. "cmd+c" or "return".';
+    const k = parseCombo(combo);
+    return typeof k === 'string' ? k : { action, combo, ...k };
+  }
+  if (action === 'open_app') {
+    const name = typeof a.name === 'string' ? a.name.trim() : '';
+    if (!name || name.length > 100 || name.startsWith('-') || name.includes('/')) return 'open_app needs the app name, e.g. "Finder".';
+    return { action, name };
+  }
+  return 'action must be one of screenshot, click, type, key, scroll, open_app, list_apps.';
+}
+
+/** One line for the chat, e.g. "Click at 412, 300 in Finder". */
+export function describe(act: Act, app?: string): string {
+  const inApp = app ? ` in ${app}` : '';
+  switch (act.action) {
+    case 'screenshot': return 'Take a screenshot';
+    case 'list_apps': return 'List the open apps';
+    case 'click': return `${act.button === 'left' ? 'Click' : act.button === 'right' ? 'Right-click' : 'Double-click'} at ${Math.round(act.x)}, ${Math.round(act.y)}${inApp}`;
+    case 'type': return `Type "${act.text.length > 60 ? act.text.slice(0, 60) + '…' : act.text}"${inApp}`;
+    case 'key': return `Press ${act.combo}${inApp}`;
+    case 'scroll': return `Scroll ${act.direction} at ${Math.round(act.x)}, ${Math.round(act.y)}${inApp}`;
+    case 'open_app': return `Open ${act.name}`;
+  }
+}
+
+/** "  pixelWidth: 3456\n  pixelHeight: 2234" (sips -g) → size. */
+export function parseSize(out: string): { w: number; h: number } {
+  const w = Number(/pixelWidth:\s*(\d+)/.exec(out)?.[1]), h = Number(/pixelHeight:\s*(\d+)/.exec(out)?.[1]);
+  if (!(w > 0 && h > 0)) throw new Error('Could not read the screenshot size.');
+  return { w, h };
+}
+
+/** Screenshot pixels → screen points; null when outside the picture. */
+export function toPoints(x: number, y: number, shot: { w: number; h: number; scale: number }): { x: number; y: number } | null {
+  if (x < 0 || y < 0 || x >= shot.w || y >= shot.h) return null;
+  return { x: Math.round(x * shot.scale), y: Math.round(y * shot.scale) };
+}
+
+/* JXA scripts for osascript -l JavaScript. Every value goes in as a JSON literal, so text cannot become code. */
+const lit = (v: string | number | boolean | null) => JSON.stringify(v);
+
+/** The app that owns the topmost window at a point (screen points), else the frontmost app. */
+export function appScript(p?: { x: number; y: number }): string {
+  return `ObjC.import('AppKit'); ObjC.import('CoreGraphics');
+const X = ${lit(p?.x ?? null)}, Y = ${lit(p?.y ?? null)};
+let name = '';
+if (X !== null) try {
+  const ws = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(17, 0))) || [];
+  const w = ws.find((w) => { const b = w.kCGWindowBounds; return b && w.kCGWindowAlpha > 0 && X >= b.X && X < b.X + b.Width && Y >= b.Y && Y < b.Y + b.Height; });
+  name = w && w.kCGWindowOwnerName !== 'Window Server' ? String(w.kCGWindowOwnerName || '') : '';
+} catch (e) {}
+if (!name) { const a = $.NSWorkspace.sharedWorkspace.frontmostApplication; name = a.isNil() ? '' : a.localizedName.js; }
+name`;
+}
+
+export const listAppsScript = `ObjC.import('AppKit');
+JSON.stringify(ObjC.unwrap($.NSWorkspace.sharedWorkspace.runningApplications).filter((a) => a.activationPolicy === 0).map((a) => a.localizedName.js))`;
+
+export const requestScreenScript = `ObjC.import('CoreGraphics'); try { $.CGRequestScreenCaptureAccess(); } catch (e) {} 'ok'`;
+
+export function clickScript(p: { x: number; y: number }, button: 'left' | 'right' | 'double'): string {
+  return `ObjC.import('CoreGraphics');
+const p = $.CGPointMake(${lit(p.x)}, ${lit(p.y)}), right = ${lit(button === 'right')}, count = ${lit(button === 'double' ? 2 : 1)};
+const post = (type, n) => { const e = $.CGEventCreateMouseEvent(null, type, p, right ? 1 : 0); $.CGEventSetIntegerValueField(e, 1, n); $.CGEventPost(0, e); };
+post(5, 0); delay(0.05);
+for (let n = 1; n <= count; n++) { post(right ? 3 : 1, n); post(right ? 4 : 2, n); }
+'ok'`;
+}
+
+export function typeScript(text: string): string {
+  return `ObjC.import('CoreGraphics');
+for (const ch of ${lit(text)}) {
+  const k = ch === '\\n' ? 36 : ch === '\\t' ? 48 : -1;
+  for (const down of [true, false]) {
+    const e = $.CGEventCreateKeyboardEvent(null, k < 0 ? 0 : k, down);
+    $.CGEventSetFlags(e, 0);
+    if (k < 0) $.CGEventKeyboardSetUnicodeString(e, ch.length, ch);
+    $.CGEventPost(0, e);
+  }
+  delay(0.01);
+}
+'ok'`;
+}
+
+// shortcut: plain key codes follow US key positions, so on a QWERTZ layout cmd+z may act as cmd+y; set the unicode string too if that shows up.
+export function keyScript(code: number, flags: number): string {
+  return `ObjC.import('CoreGraphics');
+for (const down of [true, false]) { const e = $.CGEventCreateKeyboardEvent(null, ${lit(code)}, down); $.CGEventSetFlags(e, ${lit(flags)}); $.CGEventPost(0, e); }
+'ok'`;
+}
+
+export function scrollScript(p: { x: number; y: number }, direction: 'up' | 'down' | 'left' | 'right', amount: number): string {
+  const dy = direction === 'up' ? amount : direction === 'down' ? -amount : 0;
+  const dx = direction === 'left' ? amount : direction === 'right' ? -amount : 0;
+  // CGEventCreateScrollWheelEvent is variadic, which JXA cannot call: build a scroll event (type 22) by its fields instead.
+  return `ObjC.import('CoreGraphics');
+const p = $.CGPointMake(${lit(p.x)}, ${lit(p.y)});
+$.CGEventPost(0, $.CGEventCreateMouseEvent(null, 5, p, 0)); delay(0.05);
+const e = $.CGEventCreate(null);
+$.CGEventSetType(e, 22); $.CGEventSetLocation(e, p);
+$.CGEventSetIntegerValueField(e, 11, ${lit(dy)}); $.CGEventSetIntegerValueField(e, 12, ${lit(dx)});
+$.CGEventPost(0, e);
+'ok'`;
+}
