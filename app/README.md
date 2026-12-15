@@ -2,7 +2,7 @@
 
 A desktop app for Clickwhisper: Electron, React and TypeScript, in the logo's colours with light and dark themes.
 
-**State (0.2.0):** chat window and sidebar with past chats; answers stream word by word with a Stop button and show
+**State (0.2.1):** chat window and sidebar with past chats; answers stream word by word with a Stop button and show
 Markdown (bold, lists, tables, code with a copy button); attachments (images and text files, by paperclip or
 drag-and-drop); Projects (name, custom instructions, files, used by their chats); providers in Settings: Anthropic,
 OpenAI, Google Gemini, OpenRouter, any OpenAI-compatible server and Ollama, each with its own key kept encrypted with

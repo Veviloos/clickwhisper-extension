@@ -11,6 +11,7 @@ All notable changes to this project are written down here. The format follows
   light and dark. It does not drive the browser yet. CI builds it.
 - `app/` 0.2.0: streamed answers with Stop, Markdown, attachments, Projects, six providers with their real models, and a
   packaged Clickwhisper.app with its own icon.
+- `app/` 0.2.1: the app icon, the sidebar wordmark and the marks in the chat are the Clickwhisper logo.
 
 ### Changed
 

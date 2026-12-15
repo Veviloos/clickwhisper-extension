@@ -45,3 +45,14 @@ export function AttachmentChip({ a, onRemove }: { a: Attachment | { name: string
     </span>
   );
 }
+
+/** The Clickwhisper mark (same shapes as assets/brand/mark-*.svg): a cut disc with the orange dot, on a near-black tile. */
+export function Mark({ size, className }: { size: number; className?: string }) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 512 512" aria-hidden="true">
+      <rect width="512" height="512" rx="112" fill="#111214" />
+      <path d="M236 276 L354.2 183.7 A150 150 0 1 1 328.3 157.8 Z" fill="#EDEAE3" />
+      <circle cx="403.9" cy="108.1" r="30" fill="#FF5A1F" />
+    </svg>
+  );
+}

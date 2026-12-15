@@ -5,7 +5,9 @@ import Markdown from './Markdown';
 import { ProjectPage, ProjectsList, systemFor } from './Projects';
 import { modelKey, SettingsModal, type Tab } from './Settings';
 import type { Attachment, Chat, Model, Msg, Project, Provider, Settings } from './types';
-import { ago, AttachmentChip, Icon, I } from './ui';
+import { ago, AttachmentChip, Icon, I, Mark } from './ui';
+import wordmarkDark from './brand/wordmark-dark.svg';
+import wordmarkLight from './brand/wordmark-light.svg';
 
 const DEMO: Model = { provider: 'demo', id: 'sample', name: 'Sample replies' };
 const DEFAULTS: Settings = { name: 'You', theme: 'system', defaultModel: 'demo:sample' };
@@ -188,7 +190,7 @@ export default function App() {
   else {
     body = (
       <div className="welcome">
-        <h1><span className="dot" />{greeting()}, {settings.name}</h1>
+        <h1><Mark size={34} className="dot" />{greeting()}, {settings.name}</h1>
         {composer('new', 'How can I help you today?')}
         <div className="chips">
           {SUGGESTIONS.map(([label, prompt]) => (
@@ -246,7 +248,10 @@ function Sidebar(p: {
   return (
     <aside className="sidebar">
       <div className="side-top drag">{p.toggle}</div>
-      <div className="brand">Clickwhisper</div>
+      <div className="brand">
+        <img className="wm-dark" src={wordmarkDark} alt="Clickwhisper" />
+        <img className="wm-light" src={wordmarkLight} alt="Clickwhisper" />
+      </div>
       <button className="side-item new" onClick={p.onNew}><span className="plus"><Icon d={I.plus} size={14} /></span>New chat</button>
       <button className={'side-item' + (p.view === 'history' ? ' active' : '')} onClick={p.onHistory}><Icon d={I.chats} />Chats</button>
       <button className={'side-item' + (p.view === 'projects' || p.view === 'project' ? ' active' : '')} onClick={p.onProjects}><Icon d={I.folder} />Projects</button>
@@ -412,7 +417,7 @@ function Message({ m }: { m: Msg }) {
   const legacyError = m.error === true;
   return (
     <div className="msg assistant">
-      <span className={'mark' + (m.streaming ? ' pulse' : '')} />
+      <Mark size={22} className={'mark' + (m.streaming ? ' pulse' : '')} />
       <div className="body">
         {m.streaming && !m.text && <div className="typing"><i /><i /><i /></div>}
         {m.text && !legacyError && <Markdown text={m.text + (m.streaming ? ' ▍' : '')} />}
