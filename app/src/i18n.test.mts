@@ -27,3 +27,22 @@ assert.equal(count(3, '1 step', '{n} steps'), '3 βήματα');
 assert.equal(t('Allow Clickwhisper on {name}?', { name: 'wetter.com' }), 'Να επιτρέπεται το Clickwhisper στο wetter.com;');
 assert.equal(t('not in the list'), 'not in the list');
 console.log('i18n self-check ok');
+
+// Tool steps in Greek
+{
+  const { setLang: sl, step } = await import('./i18n.ts');
+  (globalThis as any).document = { documentElement: {} };
+  sl('el');
+  const eq = (a: string, b: string) => { if (step(a) !== b) throw new Error(`step("${a}") = "${step(a)}", expected "${b}"`); };
+  eq('Click at 412, 300 in Αριθμομηχανή', 'Κλικ στο 412, 300 (Αριθμομηχανή)');
+  eq('Double-click at 1, 2', 'Διπλό κλικ στο 1, 2');
+  eq('Type "10+392=" in Αριθμομηχανή', 'Πληκτρολόγηση «10+392=» (Αριθμομηχανή)');
+  eq('Press cmd+c in Finder', 'Πλήκτρο cmd+c (Finder)');
+  eq('Scroll down at 5, 6 in Notes', 'Κύλιση κάτω στο 5, 6 (Notes)');
+  eq('Open Calculator', 'Άνοιγμα Calculator');
+  eq('Take a screenshot', 'Στιγμιότυπο οθόνης');
+  eq('Navigate to wttr.in', 'Navigate to wttr.in');
+  sl('en');
+  eq('Open Calculator', 'Open Calculator');
+  console.log('i18n steps ok');
+}

@@ -3,6 +3,11 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.4.10
+
+- The progress line is red only when the last step failed, not when a step on the way failed and was fixed.
+- The app's own tool steps (click, type, press, scroll, open, screenshot) show in Greek when the app is in Greek.
+
 ## app 0.4.9
 
 - Use the Mac: typing goes through System Events, which follows the keyboard layout (on a German layout "+" and "=" sit on other keys), with raw key events as a fallback. macOS asks once to let Clickwhisper control System Events.

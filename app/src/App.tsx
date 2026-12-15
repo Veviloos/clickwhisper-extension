@@ -8,7 +8,7 @@ import { ProjectPage, ProjectsList, systemFor } from './Projects';
 import { modelKey, SettingsModal, type Tab } from './Settings';
 import type { Artifact, Attachment, Chat, Model, Msg, Project, Provider, Settings, ToolRun } from './types';
 import { ago, AttachmentChip, Icon, I, Mark } from './ui';
-import { count, setLang, t } from './i18n';
+import { count, setLang, step, t } from './i18n';
 import wordmarkDark from './brand/wordmark-dark.svg';
 import wordmarkLight from './brand/wordmark-light.svg';
 
@@ -497,7 +497,7 @@ function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a
             <>
               <b>{label(r.title) || t('Use Chrome')}</b>
               {/* Like the Claude app: while working, the line shows the step running now; afterwards, how many steps. */}
-              <span className="muted tool-sub">· {running && last ? last : !r.title || r.title.t === 'Use Chrome' || r.group ? count(r.steps.length, '1 step', '{n} steps') : r.task}{!running && r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
+              <span className="muted tool-sub">· {running && last ? step(last) : !r.title || r.title.t === 'Use Chrome' || r.group ? count(r.steps.length, '1 step', '{n} steps') : step(r.task)}{!running && r.done && !r.done.ok ? ' · ' + t('didn’t finish') : ''}</span>
             </>
           )}
           <Icon d={I.chevron} size={14} />
@@ -509,8 +509,8 @@ function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a
           </div>
         ) : open ? (
           <div className="tool-body">
-            {r.task && <div className="tool-task">{r.task}</div>}
-            <ol>{r.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+            {r.task && <div className="tool-task">{step(r.task)}</div>}
+            <ol>{r.steps.map((s, i) => <li key={i}>{step(s)}</li>)}</ol>
             {r.done && <div className="tool-result">{r.done.text}</div>}
           </div>
         ) : null}
@@ -518,7 +518,7 @@ function ToolBlock({ t: r, live, onOpen }: { t: ToolRun; live: boolean; onOpen(a
       {live && r.ask && (
         <div className="ask" role="group" aria-label={t('Permission')}>
           <b>{label(r.ask.title)}</b>
-          {r.ask.text && <p>{r.ask.text}</p>}
+          {r.ask.text && <p>{step(r.ask.text)}</p>}
           <div className="ask-btns">
             <button className="btn primary" disabled={sent === r.ask.tok} onClick={() => answer('once')}>{t('Allow')}</button>
             {r.ask.always && <button className="btn" disabled={sent === r.ask.tok} onClick={() => answer('always')}>{label(r.ask.always)}</button>}

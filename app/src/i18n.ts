@@ -94,4 +94,25 @@ export function t(s: string, v: { name?: string; n?: number } = {}) {
 }
 /** "1 chat" / "{n} chats", in the current language. */
 export const count = (n: number, one: string, many: string) => (n === 1 ? t(one) : t(many, { n }));
+/** A tool step written by the app ("Click at 412, 300 in Finder") in the current language; other steps stay as they are. */
+export function step(s: string): string {
+  if (lang !== 'el') return s;
+  const inApp = (a?: string) => (a ? ` (${a})` : "");
+  const fixed: Record<string, string> = {
+    'Take a screenshot': 'Στιγμιότυπο οθόνης', 'List the open apps': 'Λίστα ανοιχτών εφαρμογών',
+    'Take screenshots of the main display to see what is on it.': 'Στιγμιότυπα της κύριας οθόνης, για να δει τι υπάρχει.',
+  };
+  if (fixed[s]) return fixed[s];
+  let m = /^(Click|Right-click|Double-click) at (\d+), (\d+)(?: in (.+))?$/.exec(s);
+  if (m) return `${{ Click: 'Κλικ', 'Right-click': 'Δεξί κλικ', 'Double-click': 'Διπλό κλικ' }[m[1]]} στο ${m[2]}, ${m[3]}${inApp(m[4])}`;
+  m = /^Scroll (up|down|left|right) at (\d+), (\d+)(?: in (.+))?$/.exec(s);
+  if (m) return `Κύλιση ${{ up: 'πάνω', down: 'κάτω', left: 'αριστερά', right: 'δεξιά' }[m[1]]} στο ${m[2]}, ${m[3]}${inApp(m[4])}`;
+  m = /^Type "([\s\S]*)"(?: in (.+))?$/.exec(s);
+  if (m) return `Πληκτρολόγηση «${m[1]}»${inApp(m[2])}`;
+  m = /^Press (\S+)(?: in (.+))?$/.exec(s);
+  if (m) return `Πλήκτρο ${m[1]}${inApp(m[2])}`;
+  m = /^Open (.+)$/.exec(s);
+  if (m) return `Άνοιγμα ${m[1]}`;
+  return s;
+}
 export const LANG_KEYS = Object.keys(EL); // for the self-check

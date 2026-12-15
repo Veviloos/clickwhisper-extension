@@ -88,6 +88,7 @@ function merge(a: ToolRun, b: ToolRun, said = ''): ToolRun {
   return {
     ...a, group: true, task: '', steps: [...asSteps(a), ...(said ? [said] : []), ...asSteps(b)],
     ask: b.ask ?? a.ask,
-    done: b.done && { ...b.done, ok: (a.done?.ok ?? true) && b.done.ok },
+    // Like Claude: a failed step on the way (then fixed) does not mark the whole work as failed; the last step decides.
+    done: b.done,
   };
 }
