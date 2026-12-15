@@ -1,0 +1,23 @@
+name: Feature request
+description: An idea for something Clickwhisper should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you have in mind
+      description: How it could work. Rough is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Effect on safety
+      description: Does this let the agent do more without asking, reach more sites or send more data? If so, how should that be kept in check?

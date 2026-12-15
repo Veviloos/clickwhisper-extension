@@ -1,0 +1,53 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. If this is a security problem (someone else can use your bot, something happens without
+        asking, a secret leaks), please do not file it here. Use the Security tab instead, see SECURITY.md.
+
+        Do not paste bot tokens, API keys or your Telegram user ID. Replace them with fake values.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Sent the task "..."
+        2. Pressed Yes on "..."
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options:
+        - Bridge or Telegram bot
+        - Extension
+        - install.sh or uninstall.sh
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: macOS, Chrome, Node, and the Clickwhisper commit.
+      placeholder: macOS 26.1, Chrome 143, Node 24.11, commit abc1234
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: The relevant lines from ~/clickwhisper/logs/bridge.log, with anything private removed.
+      render: text

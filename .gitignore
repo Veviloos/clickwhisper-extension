@@ -1,0 +1,32 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-zip/
+.output/
+.wxt/
+coverage/
+
+# Secrets and local config. Never commit these.
+.env
+.env.*
+!.env.example
+secrets.env
+config.json
+*.pem
+*.key
+*.p12
+*.crx
+extension-key*
+extension-id.txt
+extension-manifest-key.txt
+
+# Runtime folders of the bridge
+logs/
+run/
+downloads/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.log
