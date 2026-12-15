@@ -8,6 +8,7 @@ export const I = {
   sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   chats: 'M4 5h16v11H9l-5 4z',
   folder: 'M3 6h6l2 2h10v11H3z',
+  plug: 'M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5',
   file: 'M6 3h8l4 4v14H6zM14 3v4h4',
   clip: 'M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 17.5a2 2 0 0 1-3-3L14.5 7',
   trash: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12',

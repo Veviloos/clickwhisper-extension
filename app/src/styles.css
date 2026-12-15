@@ -334,3 +334,8 @@ input, textarea { font: inherit; color: inherit; }
 .skill-group { border-bottom: 1px solid var(--border); padding: 8px 0; }
 .skill-group summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .skill-group .memory-row { padding-left: 14px; }
+.filter-tabs { display: flex; gap: 6px; margin: 14px 0 4px; }
+.filter-tab { padding: 6px 12px; border-radius: 8px; color: var(--muted); }
+.filter-tab:hover { background: var(--elev); }
+.filter-tab.active { background: var(--elev2); color: var(--text); }
+.plugins-page .field input { max-width: 420px; }

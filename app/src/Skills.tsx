@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { count, t } from './i18n';
+import { ConnectorsTab } from './Connectors';
 import { cleanError } from './ui';
 
 type Skill = { key: string; name: string; description: string; source: string; enabled: boolean };
@@ -39,7 +40,7 @@ function SkillRow({ s, run }: { s: Skill; run(ch: string, ...a: unknown[]): Prom
   );
 }
 
-/** Settings → Capabilities → Skills: your own skills and the plugins' skills, each with an on/off switch. */
+/** Plugins page → Skills: your own skills and the plugins' skills, each with an on/off switch. */
 export function SkillsSection() {
   const { rows, msg, setMsg, busy, run } = useList<Skill>('skills:list');
   return (
@@ -66,14 +67,14 @@ export function SkillsSection() {
   );
 }
 
-/** Settings → Capabilities → Plugins: bundles of skills, "/" commands and connectors. */
+/** Plugins page → Plugins: bundles of skills, "/" commands and connectors. */
 export function PluginsSection() {
   const { rows, msg, setMsg, busy, run } = useList<Plugin>('plugins:list');
   const [repo, setRepo] = useState('');
   return (
     <>
       <div className="section-head"><h3>{t('Plugins')}</h3></div>
-      <p className="muted">{t('A plugin bundles skills, “/” commands and connectors. A plugin’s connectors are added switched off: turn each one on above after checking its command.')}</p>
+      <p className="muted">{t('A plugin bundles skills, “/” commands and connectors. A plugin’s connectors are added switched off: turn each one on under Connectors after checking its command.')}</p>
       <label className="field">
         <span>{t('From GitHub')}</span>
         <input placeholder="owner/repo" value={repo} onChange={(e) => setRepo(e.target.value)} />
@@ -98,5 +99,25 @@ export function PluginsSection() {
       ))}
       {msg && <p className={msg.startsWith(t('Added: {name}', { name: '' })) ? 'muted' : 'problem'}>{msg}</p>}
     </>
+  );
+}
+
+type Filter = 'all' | 'plugins' | 'skills' | 'connectors';
+/** Like the Claude app's Plugins page (from the sidebar): your plugins first, then skills and connectors, with a filter on top. */
+export function PluginsPage() {
+  const [f, setF] = useState<Filter>('all');
+  const tabs: [Filter, string][] = [['all', 'All'], ['plugins', 'Plugins'], ['skills', 'Skills'], ['connectors', 'Connectors']];
+  return (
+    <div className="history plugins-page">
+      <div className="history-head"><h1>{t('Plugins')}</h1></div>
+      <div className="filter-tabs" role="tablist">
+        {tabs.map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={f === k} className={'filter-tab' + (f === k ? ' active' : '')} onClick={() => setF(k)}>{t(label)}</button>
+        ))}
+      </div>
+      {(f === 'all' || f === 'plugins') && <PluginsSection />}
+      {(f === 'all' || f === 'skills') && <SkillsSection />}
+      {(f === 'all' || f === 'connectors') && <ConnectorsTab />}
+    </div>
   );
 }

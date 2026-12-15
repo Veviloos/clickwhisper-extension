@@ -62,7 +62,7 @@ export function ConnectorsTab() {
   );
   return (
     <>
-      <h3>{t('Connectors')}</h3>
+      <div className="section-head"><h3>{t('Connectors')}</h3></div>
       <p className="muted">{t('Connectors are MCP servers that give Clickwhisper more tools. You’re asked before a connector tool runs. Header and environment values are encrypted in your Mac’s keychain.')}</p>
       {rows.map((c) => <ConnectorRow key={c.id} c={c} run={async (ch, ...a) => { await run(ch, ...a); }} />)}
       {!adding ? <button className="btn" onClick={() => setAdding(true)}>+ {t('Add a connector')}</button> : <>

@@ -3,6 +3,10 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.6.2
+
+- Like the Claude app: a Plugins page in the sidebar holds your plugins, skills and connectors, with a filter (All, Plugins, Skills, Connectors). They are no longer in Settings.
+
 ## app 0.6.1
 
 - Found while testing on a Mac: a plugin's skills fold under one line, descriptions show at most two lines, and the add buttons sit at the top of their sections, so a big plugin (like anthropics/skills) no longer pushes them out of reach.

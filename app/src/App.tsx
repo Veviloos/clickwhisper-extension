@@ -5,6 +5,7 @@ import Markdown from './Markdown';
 import { addArtifact, addCite, applyTool, historyText, label, segments } from './tools';
 import { ArtifactPanel } from './Artifacts';
 import { ProjectPage, ProjectsList, systemFor } from './Projects';
+import { PluginsPage } from './Skills';
 import { modelKey, SettingsModal, type Tab } from './Settings';
 import type { Artifact, Attachment, Chat, Model, Msg, Project, Provider, Settings, ToolRun } from './types';
 import { ago, AttachmentChip, Icon, I, Mark } from './ui';
@@ -20,7 +21,7 @@ const SUGGESTIONS = [
   ['Plan', 'Plan a week of easy, healthy dinners'],
   ['Brainstorm', 'Give me ten names for a small coffee shop'],
 ];
-type View = 'chat' | 'history' | 'projects' | 'project';
+type View = 'chat' | 'history' | 'projects' | 'project' | 'plugins';
 type Picker = { value: string; onChange(v: string): void; models: Model[]; errors: Record<string, string>; names: Record<string, string>; onManage(): void };
 
 function useSystemDark() {
@@ -190,10 +191,11 @@ export default function App() {
     </button>
   );
   const chatProject = current?.projectId ? projects.find((p) => p.id === current.projectId) : undefined;
-  const title = { history: t('Chats'), projects: t('Projects'), project: project?.name ?? '', chat: current?.title ?? '' }[view];
+  const title = { history: t('Chats'), projects: t('Projects'), project: project?.name ?? '', chat: current?.title ?? '', plugins: t('Plugins') }[view];
 
   let body;
   if (view === 'history') body = <History chats={chats} names={names} models={models} onOpen={openChat} onNew={newChat} onDelete={deleteChat} />;
+  else if (view === 'plugins') body = <PluginsPage />;
   else if (view === 'projects') body = <ProjectsList projects={projects} chats={chats} onOpen={openProject} onNew={newProject} />;
   else if (view === 'project' && project) {
     body = (
@@ -220,7 +222,7 @@ export default function App() {
     <div className={'app' + (collapsed ? ' collapsed' : '')}>
       {!collapsed && (
         <Sidebar chats={chats} currentId={view === 'chat' ? currentId : null} view={view} name={settings.name === 'You' ? t('You') : settings.name}
-          toggle={toggle} onNew={newChat} onOpen={openChat} onHistory={() => setView('history')} onProjects={() => setView('projects')}
+          toggle={toggle} onNew={newChat} onOpen={openChat} onHistory={() => setView('history')} onProjects={() => setView('projects')} onPlugins={() => setView('plugins')}
           onRename={renameChat} onDelete={deleteChat} onSettings={() => openSettings()} />
       )}
       <main className="main">
@@ -258,7 +260,7 @@ function greeting() {
 
 function Sidebar(p: {
   chats: Chat[]; currentId: string | null; view: View; name: string; toggle: React.ReactNode;
-  onNew(): void; onOpen(id: string): void; onHistory(): void; onProjects(): void; onRename(id: string, t: string): void; onDelete(id: string): void; onSettings(): void;
+  onNew(): void; onOpen(id: string): void; onHistory(): void; onProjects(): void; onPlugins(): void; onRename(id: string, t: string): void; onDelete(id: string): void; onSettings(): void;
 }) {
   const [q, setQ] = useState('');
   const groups = groupChats(p.chats.filter((c) => c.title.toLowerCase().includes(q.trim().toLowerCase())));
@@ -272,6 +274,7 @@ function Sidebar(p: {
       <button className="side-item new" onClick={p.onNew}><span className="plus"><Icon d={I.plus} size={14} /></span>{t('New chat')}</button>
       <button className={'side-item' + (p.view === 'history' ? ' active' : '')} onClick={p.onHistory}><Icon d={I.chats} />{t('Chats')}</button>
       <button className={'side-item' + (p.view === 'projects' || p.view === 'project' ? ' active' : '')} onClick={p.onProjects}><Icon d={I.folder} />{t('Projects')}</button>
+      <button className={'side-item' + (p.view === 'plugins' ? ' active' : '')} onClick={p.onPlugins}><Icon d={I.plug} />{t('Plugins')}</button>
       <label className="side-search"><Icon d={I.search} size={14} /><input placeholder={t('Search chats')} value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="side-list">
         {groups.map((g) => (
