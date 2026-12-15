@@ -3,6 +3,9 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.15.2
+- Phone: a long press on a chat in the side list opens Pin / Unpin and Delete.
+
 ## app 0.15.1
 - Devices (phone and Mac): only the devices connected now are listed, then this one.
 

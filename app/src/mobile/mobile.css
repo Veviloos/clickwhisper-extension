@@ -175,3 +175,6 @@
 .m-app .ask .btn { padding: 5px 13px; font-size: 13.5px; border-radius: 9px; min-height: 0; }
 .m-app .ask b { font-size: 14px; }
 .m-app .ask > p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Long press on a chat opens its sheet: no text selection or system menu on the way. */
+.m-drow { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.m-srow.danger, .m-srow.danger .m-sicon { color: var(--danger, #e5484d); }

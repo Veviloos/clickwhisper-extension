@@ -269,8 +269,19 @@ function Drawer({ m, onOpen, onNew, onClose, onSettings }: { m: MobileModel; onO
   const needle = q.trim().toLowerCase();
   const list = [...m.chats].filter((c) => !c.incognito && (!needle || c.title.toLowerCase().includes(needle))).sort((a, b) => b.updatedAt - a.updatedAt);
   const pinned = list.filter((c) => c.pinned), recent = list.filter((c) => !c.pinned);
+  // A long press on a chat, like the Claude app: a sheet to pin/unpin or delete it.
+  const [held, setHeld] = useState<Chat | null>(null);
+  const press = useRef<{ timer?: ReturnType<typeof setTimeout>; fired?: boolean }>({});
+  const hold = (c: Chat) => ({
+    onPointerDown: () => { press.current.fired = false; clearTimeout(press.current.timer); press.current.timer = setTimeout(() => { press.current.fired = true; setHeld(c); }, 500); },
+    onPointerUp: () => clearTimeout(press.current.timer),
+    onPointerLeave: () => clearTimeout(press.current.timer),
+    onPointerCancel: () => clearTimeout(press.current.timer),
+    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); press.current.fired = true; setHeld(c); },
+  });
   const row = (c: Chat) => (
-    <button key={c.id} className={'m-drow' + (c.id === m.current?.id ? ' on' : '')} onClick={() => onOpen(c.id)}>
+    <button key={c.id} className={'m-drow' + (c.id === m.current?.id ? ' on' : '')} {...hold(c)}
+      onClick={() => { if (press.current.fired) { press.current.fired = false; return; } onOpen(c.id); }}>
       <span>{c.title}</span>
       {c.folder ? <Icon d={I.code} size={18} /> : c.projectId ? <Icon d={I.stack} size={18} /> : null}
     </button>
@@ -298,6 +309,14 @@ function Drawer({ m, onOpen, onNew, onClose, onSettings }: { m: MobileModel; onO
           <button className="m-round accent" onClick={onNew} aria-label={t('New chat')}><Icon d={I.pencil} size={22} /></button>
         </div>
       </aside>
+      {held && (
+        <Sheet title={held.title} onClose={() => setHeld(null)}>
+          <div className="m-group">
+            <button className="m-srow" onClick={() => { m.pinChat(held.id); setHeld(null); }}><span className="m-sicon"><Icon d={I.pin} size={22} /></span><span className="m-row-main"><b>{t(held.pinned ? 'Unpin' : 'Pin')}</b></span></button>
+            <button className="m-srow danger" onClick={() => { const id = held.id; setHeld(null); m.deleteChat(id); }}><span className="m-sicon"><Icon d={I.trash} size={22} /></span><span className="m-row-main"><b>{t('Delete')}</b></span></button>
+          </div>
+        </Sheet>
+      )}
     </>
   );
 }
