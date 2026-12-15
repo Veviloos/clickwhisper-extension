@@ -3,6 +3,10 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.13.1
+- Phone: the ⋯ menu in a chat works (it was under the dark layer, so taps did nothing).
+- Phone: with Memory off (More → Memory), chats neither read nor save memory, like the Mac.
+
 ## app 0.13.0
 - Research, like the Claude app's: + → Research on the Mac, More → Research on the phone. Up to 30 web searches, high effort, and a full report with sources as an artifact. Needs a Claude model. A chip in the composer shows it is on.
 - Phone: the model chip is in the composer, with a model sheet like Claude's; project page like Claude's; no pinch zoom; the phone's own name in Devices.

@@ -163,3 +163,4 @@
 .m-textarea { width: 100%; min-height: 40vh; border-radius: 18px; border: 1px solid var(--border); background: var(--m-round); padding: 14px; font-size: 16px; outline: 0; resize: none; user-select: text; }
 .m-project { flex: 1; }
 .m-chip.accent { background: var(--accent-soft); color: var(--accent); }
+.m-app .picker .menu { z-index: 41; } /* above the mobile backdrop (40), or taps land on the backdrop */

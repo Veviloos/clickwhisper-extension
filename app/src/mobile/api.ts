@@ -169,9 +169,10 @@ async function converse(c: Conn, model: string, baseSystem: string, turns: Turn[
   let search = c.id === 'anthropic' && (o.search || o.research), noTools = false, eff = o.research ? effort ?? 'high' : effort;
   const extra: unknown[] = [];
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    // An incognito chat neither reads nor writes memory.
-    const offered = noTools ? [] : TOOLS.filter((x) => o.memory || x.name !== 'memory');
-    const system = [baseSystem, o.memory ? await memoryPrompt() : '', ...offered.map((t) => t.note ?? ''), search ? SEARCH_NOTE : '', search && o.research ? RESEARCH_NOTE : '', o.hint ?? ''].filter(Boolean).join('\n\n');
+    // An incognito chat, or memory turned off (More → Memory), neither reads nor writes memory, like the Mac.
+    const memOn = o.memory && (await readMemory()).on;
+    const offered = noTools ? [] : TOOLS.filter((x) => memOn || x.name !== 'memory');
+    const system = [baseSystem, memOn ? await memoryPrompt() : '', ...offered.map((t) => t.note ?? ''), search ? SEARCH_NOTE : '', search && o.research ? RESEARCH_NOTE : '', o.hint ?? ''].filter(Boolean).join('\n\n');
     const { url, init } = chatRequest(c, model, system, turns, offered.map((t) => ({ name: t.name, description: t.description, schema: t.schema })), extra, search, eff, search && o.research ? RESEARCH_SEARCHES : 5);
     const res = await fetch(url, { ...browserInit(c, init), signal });
     if (!res.ok) {
