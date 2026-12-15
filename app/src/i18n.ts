@@ -31,7 +31,7 @@ const EL: Record<string, string> = {
   'Your chats': 'Οι συνομιλίες σου', 'Search your chats…': 'Αναζήτηση στις συνομιλίες σου…',
   '1 chat': '1 συνομιλία', '{n} chats': '{n} συνομιλίες', ' matching “{name}”': ' για «{name}»',
   'Last message {name}': 'Τελευταίο μήνυμα {name}',
-  'Use Chrome': 'Χρήση Chrome', 'Searching the web…': 'Αναζήτηση στο ίντερνετ…', 'Searched the web': 'Αναζήτηση στο ίντερνετ', 'Sources': 'Πηγές', '1 step': '1 βήμα', '{n} steps': '{n} βήματα', 'didn’t finish': 'δεν ολοκληρώθηκε',
+  'Use Chrome': 'Χρήση Chrome', 'Searching the web…': 'Αναζήτηση στο ίντερνετ…', 'Searched the web': 'Αναζήτηση στο ίντερνετ', '1 step': '1 βήμα', '{n} steps': '{n} βήματα', 'didn’t finish': 'δεν ολοκληρώθηκε',
   'Allow Clickwhisper on {name}?': 'Να επιτρέπεται το Clickwhisper στο {name};', 'Allow this step?': 'Να επιτρέπεται αυτό το βήμα;',
   'Allow': 'Να επιτρέπεται', 'Always for this site': 'Πάντα για αυτό το site', 'Deny': 'Άρνηση', 'Permission': 'Άδεια',
   'Allowed': 'Επιτράπηκε', 'Not allowed': 'Δεν επιτράπηκε', 'No answer, so not allowed': 'Χωρίς απάντηση, άρα όχι', 'this step': 'αυτό το βήμα',

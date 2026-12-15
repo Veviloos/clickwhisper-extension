@@ -243,6 +243,7 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
         let buf = '', said = '';
         const calls: (ToolCall & { index: number })[] = [];
         const searches = new Map<number, { id: string; query: string }>();
+        let cites: { url: string; title: string }[] = []; // sources of the text block being streamed
         read: for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
@@ -268,7 +269,9 @@ ipcMain.handle('chat:start', async (e, reqId: unknown, req: { model?: unknown; s
               if (query) send({ tool: { id, step: query } });
               send({ tool: { id, done: { ok: !ev.searched.error, text: ev.searched.error ?? '', links: ev.searched.results.slice(0, 10) } } });
             }
-            if (ev.cite) send({ cite: ev.cite });
+            if (ev.cite && !cites.some((x) => x.url === ev.cite!.url)) cites.push(ev.cite);
+            // Sent when its text block ends, so the window puts the chip right after the text it backs.
+            if (ev.blockEnd && cites.length) { send({ cite: cites }); cites = []; }
             if (ev.done) break read;
           }
         }

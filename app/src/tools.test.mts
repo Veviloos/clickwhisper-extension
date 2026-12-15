@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { addSource, applyTool, segments } from './tools.ts';
+import { addCite, applyTool, segments, withCites } from './tools.ts';
 
 let m: any = { role: 'assistant', text: 'Let me look.', at: 0 };
 m = applyTool(m, { id: 'r1', start: 'weather Berlin' });
@@ -19,6 +19,10 @@ w = applyTool(w, { id: 's', step: 'weather berlin' });
 w = applyTool(w, { id: 's', done: { ok: true, text: '', links: [{ url: 'https://a.b', title: 'A' }] } });
 assert.equal(w.tools[0].kind, 'search');
 assert.equal(w.tools[0].done.links[0].url, 'https://a.b');
-w = addSource(addSource(w, { url: 'https://a.b', title: 'A' }), { url: 'https://a.b', title: 'A' });
-assert.equal(w.sources.length, 1);
+// Citation chips go right after the text they back, before its trailing whitespace.
+let c: any = { role: 'assistant', text: '- Temp: 3°C\n', at: 0 };
+c = addCite(c, [{ url: 'https://www.yr.no/x', title: 'Yr' }, { url: 'https://b.c', title: 'B' }]);
+c = { ...c, text: c.text + '- Wind: low' };
+assert.deepEqual(segments(c), ['- Temp: 3°C [yr.no +1](#cite-0)\n- Wind: low']);
+assert.equal(withCites('abc', 10, [{ at: 5, sources: [] }]), 'abc');
 console.log('tools self-check ok');

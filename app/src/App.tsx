@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { readAll, useFileDrop } from './files';
 import { groupChats, titleFrom } from './history';
 import Markdown from './Markdown';
-import { addSource, applyTool, segments } from './tools';
+import { addCite, applyTool, segments } from './tools';
 import { ProjectPage, ProjectsList, systemFor } from './Projects';
 import { modelKey, SettingsModal, type Tab } from './Settings';
 import type { Attachment, Chat, Model, Msg, Project, Provider, Settings, ToolRun } from './types';
@@ -82,7 +82,7 @@ export default function App() {
     setChats((cs) => cs.map((c) => c.id !== s.chatId ? c : {
       ...c, updatedAt: Date.now(),
       messages: c.messages.map((m, i) => i < c.messages.length - 1 ? m
-        : { ...(ev.tool ? applyTool(m, ev.tool) : ev.cite ? addSource(m, ev.cite) : m), text: m.text + (ev.text ?? ''), streaming: !ev.done, stopped: ev.stopped || undefined, error: ev.error ?? m.error }),
+        : { ...(ev.tool ? applyTool(m, ev.tool) : ev.cite ? addCite(m, ev.cite) : m), text: m.text + (ev.text ?? ''), streaming: !ev.done, stopped: ev.stopped || undefined, error: ev.error ?? m.error }),
     }));
     if (ev.done) { streamRef.current = null; setStreaming(null); }
   }), []);
@@ -424,15 +424,9 @@ function Message({ m }: { m: Msg }) {
       <div className="body">
         {m.streaming && !m.text && !m.tools?.length && <div className="typing"><i /><i /><i /></div>}
         {!legacyError && segments(m).map((seg, i, all) => typeof seg === 'string'
-          ? <Markdown key={i} text={seg + (m.streaming && i === all.length - 1 ? ' ▍' : '')} />
+          ? <Markdown key={i} text={seg + (m.streaming && i === all.length - 1 ? ' ▍' : '')} cites={m.cites} />
           : <ChromeBlock key={seg.id} t={seg} live={!!m.streaming} />)}
         {(legacyError || typeof m.error === 'string') && <div className="problem">{legacyError ? m.text : m.error}</div>}
-        {!!m.sources?.length && (
-          <div className="sources">
-            <span className="muted small">{t('Sources')}</span>
-            {m.sources.map((x) => <a key={x.url} href={x.url} target="_blank" rel="noreferrer" title={x.url}>{x.title}</a>)}
-          </div>
-        )}
         {m.stopped && <div className="muted small">{t('Stopped')}</div>}
         {!m.streaming && m.text && (
           <div className="msg-actions">

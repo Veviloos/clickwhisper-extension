@@ -121,6 +121,8 @@ export type Delta = {
   text?: string; error?: string; done?: boolean; calls?: CallPart[];
   /** Anthropic web search: started (index of its block), finished (results), or a source the text cites. */
   search?: { index: number; id: string }; searched?: { id: string; results: Source[]; error?: string }; cite?: Source;
+  /** A content block ended (Anthropic): the place its citations belong to. */
+  blockEnd?: boolean;
 };
 
 export function deltaOf(id: ProviderId, data: string): Delta {
@@ -147,6 +149,7 @@ export function deltaOf(id: ProviderId, data: string): Delta {
     if (j.type === 'content_block_delta' && j.delta?.type === 'citations_delta' && typeof j.delta.citation?.url === 'string') {
       return { cite: { url: j.delta.citation.url, title: String(j.delta.citation.title ?? j.delta.citation.url) } };
     }
+    if (j.type === 'content_block_stop') return { blockEnd: true };
     return j.type === 'message_stop' ? { done: true } : {};
   }
   const d = j.choices?.[0]?.delta;

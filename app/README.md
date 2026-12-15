@@ -2,7 +2,7 @@
 
 A desktop app for Clickwhisper: Electron, React and TypeScript, in the logo's colours with light and dark themes.
 
-**State (0.3.1):** chat window and sidebar with past chats; answers stream word by word with a Stop button and show
+**State (0.3.2):** chat window and sidebar with past chats; answers stream word by word with a Stop button and show
 Markdown (bold, lists, tables, code with a copy button); attachments (images and text files, by paperclip or
 drag-and-drop); Projects (name, custom instructions, files, used by their chats); providers in Settings: Anthropic,
 OpenAI, Google Gemini, OpenRouter, any OpenAI-compatible server and Ollama, each with its own key kept encrypted with
@@ -10,8 +10,8 @@ macOS's safe storage, and a model picker with each provider's real models. Witho
 The model can use Chrome inside the chat through the bridge and the extension (tool `use_chrome`, see
 `docs/protocol.md`): its steps show in a "Use Chrome" block and approvals as Allow / Always for this site / Deny.
 With Anthropic models it searches the web first (Anthropic's web search tool, charged per search by Anthropic and
-turned on in the Anthropic Console), and uses Chrome only when a task needs a real browser. Sources are listed under
-the answer.
+turned on in the Anthropic Console), and uses Chrome only when a task needs a real browser. Each source shows as a small
+chip with the site's name right after the sentence it backs.
 The interface is in English or Greek (Settings → General). Steps and approval questions from the bridge and the
 extension stay in English.
 `npm run package` builds `release/Clickwhisper-darwin-arm64/Clickwhisper.app` with its own icon. The app is not signed:

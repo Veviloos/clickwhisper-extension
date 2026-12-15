@@ -1,6 +1,8 @@
 export type Attachment = { name: string; kind: 'image' | 'text'; mime: string; data: string };
 /** error: why the reply failed (older versions stored `true` with the message in text). */
-export type Msg = { role: 'user' | 'assistant'; text: string; at: number; attachments?: Attachment[]; streaming?: boolean; stopped?: boolean; error?: string | boolean; tools?: ToolRun[]; sources?: Source[] };
+export type Msg = { role: 'user' | 'assistant'; text: string; at: number; attachments?: Attachment[]; streaming?: boolean; stopped?: boolean; error?: string | boolean; tools?: ToolRun[]; cites?: Cite[] };
+/** Sources backing the text just before `at` (an offset in the reply's text), shown as a chip there. */
+export type Cite = { at: number; sources: Source[] };
 export type Source = { url: string; title: string };
 /** A Chrome task inside a reply. at: where in the reply's text it happened. */
 export type ToolRun = {
@@ -15,7 +17,7 @@ export type Theme = 'system' | 'light' | 'dark';
 export type Settings = { name: string; theme: Theme; defaultModel: string; language: 'en' | 'el' };
 export type Model = { provider: string; id: string; name: string };
 export type Provider = { id: string; name: string; base: string; needsKey: boolean; needsUrl: boolean; url: string; hasKey: boolean; configured: boolean };
-export type ChatEvent = { text?: string; done?: boolean; stopped?: boolean; error?: string; tool?: ToolEvent; cite?: Source };
+export type ChatEvent = { text?: string; done?: boolean; stopped?: boolean; error?: string; tool?: ToolEvent; cite?: Source[] };
 
 declare global {
   interface Window {
