@@ -55,9 +55,11 @@ def mark1(bg, fg, acc, rounded=True):
 def mark2(bg, fg, acc):
     (p1, p2), end = words([("click", "InterDisplay-Black.otf", -0.035),
                            ("whisper", "InterDisplay-Thin.otf", -0.01)], 150, 60, 205)
-    back = f'<rect width="1200" height="320" fill="{bg}"/>'
-    return svg(1200, 320, back + f'<path d="{p1}" fill="{fg}"/><path d="{p2}" fill="{fg}"/>'
+    # transparent: the wordmark sits on whatever page it is placed on (bg kept in the signature for previews)
+    out = svg(1200, 320, f'<path d="{p1}" fill="{fg}"/><path d="{p2}" fill="{fg}"/>'
                f'<circle cx="{end + 17:.0f}" cy="196" r="10" fill="{acc}"/>')
+    # crop to the ink (+20px) so the wordmark centres cleanly wherever it is placed
+    return out.replace('viewBox="0 0 1200 320" width="1200" height="320"', 'viewBox="43 74 848 182" width="848" height="182"')
 
 
 def mark2_icon(bg, fg, acc):
