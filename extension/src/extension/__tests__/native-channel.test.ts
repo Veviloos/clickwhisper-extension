@@ -18,6 +18,8 @@ vi.mock('@src/llm', () => ({ makePair: (ref: { model: string }) => ({ model: ref
 type Listener = (m: unknown) => void;
 const sent: Array<Record<string, unknown>> = [];
 let onMessage: Listener = () => undefined;
+let store: Record<string, unknown> = {};
+const removed: number[] = [];
 
 function fakeChrome() {
   const port = {
@@ -28,11 +30,18 @@ function fakeChrome() {
   return {
     runtime: { connectNative: () => port, getManifest: () => ({ version: '0.3.0' }), id: 'ext', lastError: undefined },
     permissions: { contains: async () => true },
-    storage: { local: { get: async () => ({}), set: async () => undefined } },
+    storage: {
+      local: {
+        get: async (key: string) => (key in store ? { [key]: store[key] } : {}),
+        set: async (items: Record<string, unknown>) => void Object.assign(store, items),
+        remove: async (key: string) => void delete store[key],
+      },
+    },
     tabs: {
       create: async () => ({ id: 7 }),
       get: async () => ({ url: 'about:blank' }),
       update: async () => undefined,
+      remove: async (tabId: number) => void removed.push(tabId),
     },
     downloads: { onCreated: { addListener: () => undefined }, onChanged: { addListener: () => undefined } },
   };
@@ -43,6 +52,8 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 describe('native channel', () => {
   beforeEach(() => {
     sent.length = 0;
+    store = {};
+    removed.length = 0;
     vi.resetModules();
     vi.stubGlobal('chrome', fakeChrome());
   });
@@ -52,7 +63,7 @@ describe('native channel', () => {
     let failSubscribe = true;
     const manager = {
       external: new Map(),
-      scope: { add: async () => undefined },
+      scope: { add: async () => undefined, release: vi.fn(async () => undefined) },
       handle: vi.fn(async (_c: unknown, command: { type: string }) => {
         if (command.type === 'subscribe' && failSubscribe) throw new Error('tab gone');
       }),
@@ -74,4 +85,19 @@ describe('native channel', () => {
     await vi.waitFor(() => expect(sent.find(m => m.type === 'started' && m.id === 't2')).toBeTruthy());
     expect(sent.find(m => m.type === 'result' && m.id === 't2')).toBeUndefined();
   });
+
+  it("closes the previous task's tabs when the next task starts", async () => {
+    const { listenForBridge } = await import('../native-channel');
+    const release = vi.fn(async () => undefined);
+    const manager = { external: new Map(), scope: { add: async () => undefined, release }, handle: vi.fn(async () => undefined) };
+    store['ba.lastTask'] = { conversationId: 'conv-0', tabId: 5 };
+    listenForBridge(manager as never);
+    onMessage({ type: 'task', id: 'a', text: 'one', model: 'sonnet', limits: {}, allowlist: [] });
+    await vi.waitFor(() => expect(sent.find(m => m.type === 'started' && m.id === 'a')).toBeTruthy());
+    expect(release).toHaveBeenCalledWith('conv-0', true);
+    expect(removed).toEqual([5]);
+    // This task is the one the next task closes.
+    expect(store['ba.lastTask']).toEqual({ conversationId: 'conv-1', tabId: 7 });
+  });
 });
+

@@ -27,6 +27,8 @@ import type { ApprovalKind, Limits } from './external-policy';
 
 const HOST = 'com.clickwhisper.bridge';
 const CONFIG_KEY = 'ba.config';
+/** The last task's conversation and the tab the bridge opened for it; its tabs close when the next task starts. */
+const LAST_TASK_KEY = 'ba.lastTask';
 const END_STATUSES = new Set(['done', 'failed', 'stopped', 'capped', 'interrupted']);
 
 type Outgoing = Record<string, unknown> & { type: string };
@@ -184,8 +186,10 @@ async function startTask(manager: RunManager, m: Record<string, unknown>): Promi
   const pair = makePair(ref, settings.reasoning, capabilityOf(providers, ref));
 
   watchDownloads();
+  await closeLastTask(manager);
   const tab = await chrome.tabs.create({ url: 'about:blank', active: true });
   const conversation = await createConversation({ mode: 'ask', tabs: [tab.id!] });
+  await chrome.storage.local.set({ [LAST_TASK_KEY]: { conversationId: conversation.id, tabId: tab.id! } });
   const task: Task = {
     id,
     text,
@@ -380,6 +384,19 @@ async function finish(manager: RunManager, task: Task, status: string, reason?: 
   });
   post({ type: 'result', id: task.id, ok, text: text || (ok ? 'Done.' : 'The task did not finish.') });
   if (current === task) current = null;
+}
+
+/**
+ * Closes the previous task's tabs: the agent's ones and the tab the bridge opened, so a finished task stays on screen
+ * only until the next one starts. Tabs the user shared into it are only ungrouped.
+ */
+async function closeLastTask(manager: RunManager): Promise<void> {
+  const last = (await chrome.storage.local.get(LAST_TASK_KEY))[LAST_TASK_KEY] as
+    { conversationId?: string; tabId?: number } | undefined;
+  if (!last?.conversationId) return;
+  await chrome.storage.local.remove(LAST_TASK_KEY);
+  await manager.scope.release(last.conversationId, true).catch(() => undefined);
+  if (typeof last.tabId === 'number') await chrome.tabs.remove(last.tabId).catch(() => undefined);
 }
 
 /** A JPEG of the task's tab as it ended, brought to the front of its window for the capture. */
