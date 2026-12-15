@@ -23,7 +23,7 @@ This is early software. Read [Limitations](#limitations-and-roadmap) before you 
 
 We wanted to hand small browser chores to an agent while away from the computer, without giving it a free hand.
 Cloud browser agents need your logins on someone else's server. Local ones usually expect you to sit at the
-keyboard and watch. Clickwhisper runs on your own Mac, in its own Chrome profile, and asks you on your phone
+keyboard and watch. Clickwhisper runs on your own Mac, ideally in its own Chrome profile, and asks you on your phone
 before each step it recognises as one that changes something.
 
 ## How it works
@@ -40,7 +40,7 @@ before each step it recognises as one that changes something.
         │  Unix socket ~/clickwhisper/run/bridge.sock
   native host  (a thin relay that Chrome starts)
         │  Chrome native messaging
-  extension  (in a separate Chrome profile)
+  extension  (ideally in a separate Chrome profile)
         │  chrome.debugger
   web pages
 
@@ -133,8 +133,11 @@ Greek is in [docs/install.el.md](docs/install.el.md).
    CLICKWHISPER_EXTENSION_KEY="$(cat ~/clickwhisper/extension-manifest-key.txt)" corepack pnpm build
    ```
 
-6. **Set up a Chrome profile for the agent.** Add a new profile without signing in. In its settings, set the download
-   location to `~/clickwhisper/downloads` and turn off "Ask where to save each file".
+6. **Pick a Chrome profile for the agent.** We recommend a new profile without signing in, so the agent cannot reach
+   accounts you are logged into elsewhere. You can use your everyday profile instead, but then the agent can act in
+   every account that profile is signed in to, with only the Yes/No questions and the allowlist in between. In the
+   profile you choose, set the download location to `~/clickwhisper/downloads` and turn off "Ask where to save each
+   file" (in an everyday profile this also changes where your own downloads go).
 7. **Load the extension.** In that profile open `chrome://extensions`, turn on Developer mode, click "Load unpacked"
    and pick `extension/dist`. The ID shown must equal `~/clickwhisper/extension-id.txt`. Leave "Allow access to file
    URLs" off.
@@ -233,7 +236,8 @@ Planned:
 ## FAQ
 
 **Does the agent see my passwords?**
-It runs in a separate Chrome profile, so it sees only what you log into there. Password, card and one-time-code
+In a separate Chrome profile (recommended) it sees only what you log into there. In your everyday profile it can
+reach every account you are signed in to. Either way, password, card and one-time-code
 fields are masked from the model, and it will not type into them.
 
 **Can a web page trick it into buying something?**

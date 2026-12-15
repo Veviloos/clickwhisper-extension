@@ -54,7 +54,7 @@ the native messaging host manifest:
 
 ## 3. Load it in the agent's Chrome profile
 
-1. Use a separate Chrome profile for the agent only.
+1. Recommended: a separate Chrome profile for the agent only. Your everyday profile also works, but then the agent can act in every account it is signed in to.
 2. `chrome://extensions` → Developer mode → **Load unpacked** → choose `dist/`.
 3. Check that the ID shown is the one computed above.
 4. Leave **Allow access to file URLs** off. The extension does not ask for it and needs no `file://` access.
