@@ -418,3 +418,8 @@ input, textarea { font: inherit; color: inherit; }
 /* The sidebar's row actions show on hover only (the Plugins page's .row-actions rule is for its switches). */
 .side-list .row-actions { display: none; }
 .side-list .row:hover .row-actions, .side-list .row:focus-within .row-actions, .side-list .row.active .row-actions { display: flex; }
+/* The chat "···" menu keeps normal menu sizes inside a sidebar row (whose small buttons are styled for the icons). */
+.chat-menu .menu { color: var(--text); z-index: 30; }
+.chat-menu .menu .menu-item { padding: 8px 10px; font-size: 13.5px; width: 100%; border-radius: 8px; }
+.side-list .chat-menu .menu.down { width: 190px; }
+.mi { display: flex; align-items: center; gap: 10px; }

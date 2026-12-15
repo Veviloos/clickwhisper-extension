@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { t } from './i18n';
-import { ago, Icon, I } from './ui';
+import { ago, Icon, I, confirmIt } from './ui';
 
 type Memory = { on: boolean; items: { id: string; text: string; at: number }[] };
 
@@ -28,7 +28,7 @@ export function MemoryTab() {
         </div>
       ))}
       {m.items.length > 0 && (
-        <button className="btn danger" onClick={() => confirm(t('Forget everything? This can’t be undone.')) && run('memory:clear')}>{t('Forget everything')}</button>
+        <button className="btn danger" onClick={() => confirmIt(t('Forget everything? This can’t be undone.'), t('Delete')) && run('memory:clear')}>{t('Forget everything')}</button>
       )}
     </>
   );

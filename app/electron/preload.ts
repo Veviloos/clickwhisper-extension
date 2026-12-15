@@ -11,7 +11,9 @@ contextBridge.exposeInMainWorld('api', {
   answer: (tok: string, answer: 'once' | 'always' | 'deny') => ipcRenderer.invoke('tool:answer', tok, answer),
   /** Calls a tool file's own IPC channel (electron/tools/*): only these prefixes. */
   invoke: (channel: string, ...args: unknown[]) =>
-    /^(mac|code|connectors|memory|artifacts|skills|plugins|commands):[a-zA-Z]+$/.test(channel) ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error('Unknown channel')),
+    /^(app|mac|code|connectors|memory|artifacts|skills|plugins|commands):[a-zA-Z]+$/.test(channel) ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error('Unknown channel')),
+  /** A yes/no question as the Mac's own sheet, with the app's words on the buttons (window.confirm always says OK/Cancel in English). */
+  confirm: (message: string, ok: string, cancel: string): boolean => ipcRenderer.sendSync('ui:confirm', message, ok, cancel) === true,
   onChatEvent: (cb: (reqId: string, ev: unknown) => void) => {
     const fn = (_e: unknown, reqId: string, ev: unknown) => cb(reqId, ev);
     ipcRenderer.on('chat:event', fn);

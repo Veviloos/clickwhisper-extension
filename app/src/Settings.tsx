@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Model, Provider, Settings, Theme } from './types';
-import { cleanError, Icon, I } from './ui';
+import { cleanError, Icon, I, confirmIt } from './ui';
 import { count, t } from './i18n';
 import { MemoryTab } from './MemoryTab';
 
@@ -133,7 +133,7 @@ export function SettingsModal(p: {
               <h3>{t('Data')}</h3>
               <p className="muted">{t('Your chats and projects are stored only on this Mac. You have {name}.', { name: count(p.chatCount, '1 chat', '{n} chats') + t(' and ') + count(p.projectCount, '1 project', '{n} projects') })}</p>
               <button className="btn danger" disabled={!p.chatCount}
-                onClick={() => confirm(t('Delete all chats? Projects stay. This can’t be undone.')) && p.onClearAll()}>{t('Delete all chats')}</button>
+                onClick={() => confirmIt(t('Delete all chats? Projects stay. This can’t be undone.'), t('Delete')) && p.onClearAll()}>{t('Delete all chats')}</button>
             </>
           )}
         </section>

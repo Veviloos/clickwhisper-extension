@@ -51,6 +51,7 @@ declare global {
       stop(reqId: string): Promise<void>;
       answer(tok: string, answer: 'once' | 'always' | 'deny'): Promise<void>;
       invoke(channel: string, ...args: unknown[]): Promise<any>;
+      confirm(message: string, ok: string, cancel: string): boolean;
       onChatEvent(cb: (reqId: string, ev: ChatEvent) => void): () => void;
     };
   }

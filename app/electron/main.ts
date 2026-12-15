@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeTheme, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell } from 'electron';
 import { decrypt, encrypt, secretsAvailable } from './secret';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -330,6 +330,11 @@ function validMode(m: unknown): Mode {
   return m === 'auto' || m === 'edits' || m === 'plan' ? m : 'ask';
 }
 ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.on('ui:confirm', (e, message: unknown, ok: unknown, cancel: unknown) => {
+  const opts = { type: 'warning' as const, message: String(message).slice(0, 500), buttons: [String(ok).slice(0, 40), String(cancel).slice(0, 40)], defaultId: 1, cancelId: 1 };
+  const win = BrowserWindow.fromWebContents(e.sender);
+  e.returnValue = (win ? dialog.showMessageBoxSync(win, opts) : dialog.showMessageBoxSync(opts)) === 0;
+});
 
 const JUDGE_SYSTEM = 'You check one action an AI assistant wants to take on the person\'s Mac, for an "auto" permission mode. '
   + 'Answer with exactly one word: SAFE if the action clearly serves what the person asked and cannot harm anything outside the '

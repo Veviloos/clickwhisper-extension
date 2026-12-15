@@ -3,6 +3,12 @@
 All notable changes to this project are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## app 0.9.2
+
+- Found while testing on a Mac: the chat "···" menu in the sidebar has normal sizes.
+- Delete and remove questions are the Mac's own sheet with Greek (or English) buttons, not OK / Cancel.
+- Settings shows the version again (its channel was not allowed).
+
 ## app 0.9.1
 
 - Found while testing on a Mac: the model menu shows the newest model of each Claude family (it took older ones, because the API does not list them by version).

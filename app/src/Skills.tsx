@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { count, t } from './i18n';
 import { ConnectorsTab } from './Connectors';
-import { cleanError } from './ui';
+import { cleanError, confirmIt } from './ui';
 
 type Skill = { key: string; name: string; description: string; source: string; enabled: boolean };
 type Plugin = { name: string; description: string; version: string; enabled: boolean; skills: number; commands: number; connectors: number };
@@ -34,7 +34,7 @@ function SkillRow({ s, run }: { s: Skill; run(ch: string, ...a: unknown[]): Prom
         <label className="toggle" title={t(s.enabled ? 'Turn off' : 'Turn on')}>
           <input type="checkbox" checked={s.enabled} onChange={(e) => run('skills:toggle', s.key, e.target.checked)} />
         </label>
-        {!s.source && <button className="btn" onClick={() => confirm(t('Remove the skill “{name}”?', { name: s.key })) && run('skills:remove', s.key)}>{t('Remove')}</button>}
+        {!s.source && <button className="btn" onClick={() => confirmIt(t('Remove the skill “{name}”?', { name: s.key }), t('Remove')) && run('skills:remove', s.key)}>{t('Remove')}</button>}
       </span>
     </div>
   );
@@ -93,7 +93,7 @@ export function PluginsSection() {
             <label className="toggle" title={t(p.enabled ? 'Turn off' : 'Turn on')}>
               <input type="checkbox" checked={p.enabled} onChange={(e) => run('plugins:toggle', p.name, e.target.checked)} />
             </label>
-            <button className="btn" onClick={() => confirm(t('Remove the plugin “{name}”?', { name: p.name })) && run('plugins:remove', p.name)}>{t('Remove')}</button>
+            <button className="btn" onClick={() => confirmIt(t('Remove the plugin “{name}”?', { name: p.name }), t('Remove')) && run('plugins:remove', p.name)}>{t('Remove')}</button>
           </span>
         </div>
       ))}

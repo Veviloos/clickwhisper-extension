@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { cleanError } from './ui';
+import { cleanError, confirmIt } from './ui';
 import { count, t } from './i18n';
 
 type Row = {
@@ -23,7 +23,7 @@ function ConnectorRow({ c, run }: { c: Row; run(ch: string, ...a: unknown[]): Pr
       <div className="key-row">
         <button className="btn" onClick={() => run('toggle', c.id, !c.enabled)}>{t(c.enabled ? 'Turn off' : 'Turn on')}</button>
         {c.enabled && <button className="btn" onClick={() => run('reconnect', c.id)}>{t('Reconnect')}</button>}
-        <button className="btn" onClick={() => confirm(t('Remove the connector “{name}”?', { name: c.name })) && run('remove', c.id)}>{t('Remove')}</button>
+        <button className="btn" onClick={() => confirmIt(t('Remove the connector “{name}”?', { name: c.name }), t('Remove')) && run('remove', c.id)}>{t('Remove')}</button>
       </div>
     </div>
   );

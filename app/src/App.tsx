@@ -8,7 +8,7 @@ import { ProjectPage, ProjectsList, systemFor } from './Projects';
 import { PluginsPage } from './Skills';
 import { modelKey, SettingsModal, type Tab } from './Settings';
 import type { Artifact, Attachment, Chat, Mode, Model, Msg, Project, Provider, Settings, Todo, ToolRun } from './types';
-import { ago, AttachmentChip, Icon, I, Mark } from './ui';
+import { ago, AttachmentChip, Icon, I, Mark, confirmIt } from './ui';
 import { count, setLang, step, t } from './i18n';
 import wordmarkDark from './brand/wordmark-dark.svg';
 import wordmarkLight from './brand/wordmark-light.svg';
@@ -136,7 +136,7 @@ export default function App() {
   const renameChat = (id: string, title: string) => setChats((cs) => cs.map((c) => (c.id === id ? { ...c, title } : c)));
   const deleteChat = (id: string) => {
     const c = chats.find((x) => x.id === id);
-    if (!c || !confirm(t('Delete “{name}”? This can’t be undone.', { name: c.title }))) return;
+    if (!c || !confirmIt(t('Delete “{name}”? This can’t be undone.', { name: c.title }), t('Delete'))) return;
     if (streamRef.current?.chatId === id) stop();
     setChats((cs) => cs.filter((x) => x.id !== id));
     if (currentId === id) setCurrentId(null);
@@ -151,7 +151,7 @@ export default function App() {
     setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p)));
   const deleteProject = (id: string) => {
     const p = projects.find((x) => x.id === id);
-    if (!p || !confirm(t('Delete the project “{name}”? Its chats are kept and move out of the project.', { name: p.name }))) return;
+    if (!p || !confirmIt(t('Delete the project “{name}”? Its chats are kept and move out of the project.', { name: p.name }), t('Delete'))) return;
     setProjects((ps) => ps.filter((x) => x.id !== id));
     setChats((cs) => cs.map((c) => (c.projectId === id ? { ...c, projectId: undefined } : c)));
     setView('projects');

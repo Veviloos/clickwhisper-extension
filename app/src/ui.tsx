@@ -72,3 +72,6 @@ export function Mark({ size, className }: { size: number; className?: string }) 
     </svg>
   );
 }
+
+/** Asks yes or no with the Mac's own sheet: the "ok" button says what happens (e.g. Delete), the other Cancel. */
+export const confirmIt = (message: string, ok: string) => window.api.confirm(message, ok, t('Cancel'));
